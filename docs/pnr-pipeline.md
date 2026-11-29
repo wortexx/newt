@@ -425,6 +425,56 @@ and never fails the run.
   M3 Max, 6.5 min of it reading the DEF; the scratch probe streamed the same
   DEF in 110 s in its own image. The lane step has a 30 min timeout.
 
+## Seal ring and minimal DRC (`target/ihp13/klayout/`)
+
+After the stream, the GDS gets IHP's seal ring and a minimal DRC with an IP
+waiver list (`docs/infra-plan.md` Phase 19 Stage B; change
+`seal-and-drc-gds`).
+
+```bash
+make drc-tech     # fetch IHP's KLayout tech once (pinned IHP-Open-PDK commit)
+make seal [GDS_DEF=...] [SEAL_MARGIN=42]   # needs out/basilisk.gds.gz and the DEF
+make drc [DRC_JOBS=1]                      # needs out/basilisk.sealed.gds.gz
+```
+
+- **KLayout tech.** `run_drc.py`, the rule decks and the seal-ring PCell code
+  come from IHP-Open-PDK `e73adb40` (`IHP_KLAYOUT_REV` in `klayout.mk`),
+  sparse-fetched into `target/ihp13/klayout/klayout-tech/` (ignored by git). The
+  PDK submodule's views stay at `4fdc719`. A stamp file makes the fetch a
+  no-op once done. Moving `IHP_KLAYOUT_REV` refetches it.
+- **Seal.** `scripts/seal.sh` reads the die area from the DEF, generates the
+  ring with the PDK's `sealring_code.py` (`scripts/seal_ring.py`) at die +
+  `SEAL_MARGIN` µm per side, and places the chip inside it
+  (`scripts/merge_seal.py`). Outputs: `out/basilisk.sealed.gds.gz` (top cell
+  `iguana_chip_sealed`) and `out/basilisk.seal.log`. The pads stream empty
+  until Stage C, so the ring's inner edge has to be rechecked against the
+  real pad ring then (#118).
+- **DRC.** `scripts/drc.sh` runs `run_drc.py --minimum_drc --no_density
+  --no_feol --run_mode=deep` into `out/drc-minimal/`, then
+  `scripts/drc_summary.py` writes `drc-summary.txt`: per rule, the total,
+  waived and not-waived counts with where they were found; the first 20
+  locations of every not-waived rule; unused waivers; and `non-waived: N`.
+  It exits 0 only when every item is waived, 1 otherwise or when a waiver
+  names a rule the report doesn't have, and 2 on bad input or a crashed
+  runner. `run_drc.py`'s own status (1 for any item) is not used.
+- **Waivers.** `klayout/drc-waivers.yaml` lists, per macro top cell
+  (shell pattern), the rules waived inside it, each with a reason and the
+  evidence run. An item is waived only when its rule is listed for the macro
+  it lies in, found from its cell or, for top-level items, its location.
+  Today: the delay line's `Pas.a`, `Pas.b`, `M2.a`, `forbidden.pemwind`.
+- **No FEOL.** As in croc. With FEOL on, the deck builds full-chip
+  connectivity for the n-well net rules, which did not finish in 23.5 h on
+  this die. The SRAMs' `Cnt.a` items (bar contacts as shipped) are
+  therefore not reported.
+- **Cost.** On run `45365266924`'s die, on the lane VM: seal under 5 min;
+  DRC 69 min with one job at a 29.5 GB peak. Each extra `DRC_JOBS` starts
+  another KLayout per rule table, each loading the whole layout. Locally, a
+  Docker VM needs well over 20 GiB.
+- **Lane.** The "Seal + minimal DRC" step runs after "Stream GDS" when a GDS
+  exists (best-effort, 120 min), uploads `basilisk-pnr-drc` (sealed GDS,
+  seal log, `drc-minimal/`) and adds a line to the run summary
+  (`scripts/drc_summary_line.sh`). Non-waived items never fail the run.
+
 ## Notes from real bring-up (task 2.4)
 
 - **A sibling workflow's checkout destroyed a finished run's checkpoints

@@ -5,3 +5,6 @@ PyYAML
 setuptools
 tabulate
 procpath
+# IHP's KLayout DRC runner imports klayout.db; same version as the KLayout .deb
+# in docker/all/Dockerfile (target/ihp13/klayout, change seal-and-drc-gds)
+klayout==0.30.5

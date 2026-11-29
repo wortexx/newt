@@ -834,6 +834,27 @@ jobs:
           fi
           make -C target/ihp13/klayout -f klayout.mk gds GDS_DEF="$PWD/$DEF" PROJ_NAME=basilisk
 
+      # Seal the streamed GDS and run IHP's minimal DRC on it with the IP
+      # waiver list (seal-and-drc-gds, design D5; spec ci-pipeline "P&R lane
+      # publishes the sealed GDS and the minimal DRC result"). Best-effort like
+      # the stream: non-waived items or a failure are reported in the summary
+      # below and never fail the run. `make drc-tech` fetches IHP's KLayout tech
+      # (a few MB, pinned commit) once per workspace. Measured on this VM for
+      # run 45365266924's die (scratch run 46195719904): seal under 5 min, DRC
+      # 69 min with one job at a 29.5 GB peak, hence one job and 120 min.
+      - name: Seal + minimal DRC (make seal drc)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 120
+        run: |
+          DEF=target/ihp13/openroad/out/basilisk.final.def
+          if [ ! -f target/ihp13/klayout/out/basilisk.gds.gz ]; then
+            echo "No streamed GDS, nothing to seal."
+            exit 0
+          fi
+          make -C target/ihp13/klayout -f klayout.mk seal drc \
+            GDS_DEF="$PWD/$DEF" PROJ_NAME=basilisk DRC_JOBS=1
+
       - name: Stage-status summary
         if: always()
         run: |
@@ -892,6 +913,14 @@ jobs:
             bash target/ihp13/klayout/scripts/gds_summary.sh "$DEF" \
               target/ihp13/klayout/out/basilisk.gds.gz \
               target/ihp13/klayout/out/basilisk.stream.log
+            # The seal + minimal DRC outcome (seal-and-drc-gds): nothing without a GDS.
+            if [ -f "$DEF" ]; then
+              bash target/ihp13/klayout/scripts/drc_summary_line.sh \
+                target/ihp13/klayout/out/basilisk.gds.gz \
+                target/ihp13/klayout/out/basilisk.seal.log \
+                target/ihp13/klayout/out/basilisk.sealed.gds.gz \
+                target/ihp13/klayout/out/drc-minimal
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload DEF
@@ -914,6 +943,22 @@ jobs:
           path: |
             target/ihp13/klayout/out/basilisk.gds.gz
             target/ihp13/klayout/out/basilisk.stream.log
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: ignore
+
+      # The sealed GDS with the minimal DRC report, summary and logs
+      # (seal-and-drc-gds). Uploaded whatever exists, including after a
+      # failed seal or DRC; the sealed GDS is already gzipped.
+      - name: Upload DRC
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: basilisk-pnr-drc
+          path: |
+            target/ihp13/klayout/out/basilisk.sealed.gds.gz
+            target/ihp13/klayout/out/basilisk.seal.log
+            target/ihp13/klayout/out/drc-minimal/
           retention-days: 30
           compression-level: 0
           if-no-files-found: ignore

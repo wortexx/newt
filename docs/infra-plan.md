@@ -1993,18 +1993,50 @@ Two facts set the staging:
 
 ### Stage B — Side-loaded KLayout tech, seal ring, minimal DRC  (`seal-and-drc-gds`, ~5 days)
 
-- [ ] Pin only `libs.tech/klayout` from a newer IHP-Open-PDK commit (subtree or sparse
-      checkout, croc's `pdk_manifest.csv` pattern with digests). The stdcell, SRAM and LEF views
-      stay at `4fdc719`, so no synth/P&R input moves.
-- [ ] Seal ring: `sealring.py` (or croc's `generate_seal_ring.py` + `merge_sealring.py`), die
-      + margin (croc: 42 µm/side) → top cell `iguana_chip_sealed`, `basilisk.sealed.gds.gz`.
-- [ ] Minimal DRC through `run_drc.py --precheck_drc --no_feol --no_density …` (croc's
-      `--minimal`), with the IP waiver list from Phase 11 (SRAM `Cnt.a`; delay line `Pas.a`,
-      `Pas.b`, `M2.a`, `forbidden.PEmWind`). Retires the scratch probe.
-- [ ] Measure first: the probe needed 1 mm tiles and 14.8 GB peak on the 7.6 × 6.7 mm die.
-      If `run_drc.py` can't do the full die in one go on the VM, keep the tiling.
-- [ ] Where it runs: on the VM after `final` (adds hours to the P&R job), or as its own
-      job from the DEF/GDS artifacts — decide from the measured time.
+- [x] Pin only IHP's KLayout tech, from IHP-Open-PDK `e73adb40` (main, 2026-11-10), apart
+      from the PDK submodule: `make drc-tech` (`scripts/fetch_klayout_tech.sh`) sparse-fetches
+      `ihp-sg13g2/libs.tech/klayout` plus `versions.txt` and the `pycell4klayout-api`
+      submodule into `target/ihp13/klayout/klayout-tech/` (9 MB, 5 s, stamped, idempotent). The
+      stdcell, SRAM and LEF views stay at `4fdc719`, so no synth or P&R input moves. Not
+      croc's per-file digest manifest: the commit pin covers it.
+- [x] Seal ring: `make seal` calls the PDK's `sealring_code.py` directly with `cni`, like
+      croc, around the DEF's die area plus 42 µm per side (`SEAL_MARGIN`): ring 7,682 × 6,742
+      µm, chip at (42, 42), top cell `iguana_chip_sealed`, `basilisk.sealed.gds.gz`. All 580
+      cells of Stage A's GDS are unchanged; `sealring_top` is the only new cell. Under 5 min
+      on the VM (11 min under emulation, 3.9 GiB).
+- [x] Minimal DRC: `make drc` runs `run_drc.py --minimum_drc --no_density --no_feol
+      --run_mode=deep --mp=1` (croc's `--minimal`), then `scripts/drc_summary.py` classifies
+      every item against `klayout/drc-waivers.yaml` (rule × macro cell, with reason and
+      evidence) and exits 1 on anything not waived. Retires the scratch probe.
+      **FEOL is off, as in croc.** With FEOL on, the deck builds full-chip connectivity
+      (well through TopMetal2) for the n-well net rules; on this die that step ran 23.5 h at
+      24 GB without finishing (scratch run `46058519828`, cancelled at the 24 h job limit).
+      FEOL checks on the design's own geometry (the class of bug #104 was) are open, for a
+      tiled run or Stage D. The SRAM `Cnt.a` waiver went with it.
+- [x] Measured on the VM (scratch run `46195719904`, sealed GDS of `45365266924`, one job):
+      `run_drc.py` 68.7 min, of which load 5 min (323 M polygons), the shared derivations
+      18.5 min, the Metal1 and Metaln tables 17 min each; 29.5 GB peak for the KLayout
+      process (cgroup 32.1 GiB). More jobs would load the layout once per rule table, so
+      `DRC_JOBS=1`.
+- [x] Where it runs: a "Seal + minimal DRC" step in the `pnr` job after "Stream GDS"
+      (best-effort, 120 min), artifact `basilisk-pnr-drc` (sealed GDS, seal log,
+      `drc-minimal/`), and a summary line. First lane run pending (needs the image with the
+      `klayout` Python package on `:dev`).
+- [x] Result on `45365266924`: `non-waived: 0`. Every item is in `delay_line_D4_O1_6P000`:
+
+      | Rule | Probe (flat, 1 mm tiles, 2024 deck) | `make drc` (deep, `e73adb40` deck) |
+      | --- | ---: | ---: |
+      | Pas.b | 902 | 2,429 |
+      | Pas.a | 996 | 611 |
+      | forbidden.PEmWind / .pemwind | 316 | 62 |
+      | M2.a | 388 | 2 |
+      | Cnt.a (SRAMs, FEOL) | 1,183,332 | not run |
+
+      Same rules, same macro, nothing in the design's own routing. The counts are not
+      comparable one to one. Deep mode reports in cell context, flat 1 mm tiles report per
+      placement and split shapes at tile edges, and the rule decks are two years apart
+      (`Pas.b` going up while the others go down points at the deck). Which of these moves
+      each count is not traced; the comparison is by rule and location.
 
 ### Stage E — ArtistIC logo and die render  (`chip-artwork`, ~3 days)
 
