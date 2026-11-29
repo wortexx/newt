@@ -103,6 +103,10 @@ make backend-all
 # (minutes; any DEF via GDS_DEF=..., IO pads stream empty - docs/pnr-pipeline.md)
 make gds
 
+# seal + minimal DRC of that GDS: IHP's seal ring, then run_drc.py without FEOL
+# and density, against the IP waiver list (~75 min, ~30 GB - docs/pnr-pipeline.md)
+make drc-tech seal drc
+
 # software: build Cheshire test binaries
 make ig-sw-all
 

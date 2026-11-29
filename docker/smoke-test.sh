@@ -84,6 +84,14 @@ EOF
 check "klayout -b writes a GDS with pya, no display" \
   env -u DISPLAY klayout -b -rd out="$kltmp/probe.gds" -r "$kltmp/probe.py"
 check "klayout probe GDS exists" test -s "$kltmp/probe.gds"
+# IHP's run_drc.py (target/ihp13/klayout, change seal-and-drc-gds) runs under
+# python3 and imports `klayout.db` (the PyPI package) before it starts the
+# binary, so the package must be the binary's version and read a GDS on its own.
+check_contains "python3 klayout package is ${EXPECT_KLAYOUT_VERSION}" "${EXPECT_KLAYOUT_VERSION}" \
+  python3 -c 'import klayout; print(klayout.__version__)'
+check_contains "python3 klayout.db reads the probe GDS" "TOP" \
+  python3 -c 'import sys, klayout.db as db; ly = db.Layout(); ly.read(sys.argv[1]); print(ly.top_cell().name)' \
+  "$kltmp/probe.gds"
 rm -rf "$kltmp"
 
 # Python modules the flow's RTL generators import at `make ig-hw-all` time
