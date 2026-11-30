@@ -58,8 +58,10 @@ apm_modules/
 .claude/skills/az-cost-optimize/
 .claude/skills/azure-deployment-preflight/
 .claude/skills/azure-pricing/
+.claude/skills/azure-resource-visualizer/
 .claude/skills/azure-well-architected-review/
 .claude/skills/docs-sync-audit/
+.claude/skills/drawio/
 .claude/skills/github-actions-efficiency/
 .claude/skills/github-actions-hardening/
 
