@@ -1977,8 +1977,9 @@ Two facts set the staging:
       KLayout DRC runner, so Stage B needs no second bump. +272 MB image layer;
       `smoke-test.sh` checks the version and a headless `pya` GDS write.
 - [x] `make gds [GDS_DEF=…]`; `pnr.yml` "Stream GDS" step after P&R (best-effort, 30 min),
-      summary line, `basilisk-pnr-gds` artifact beside the DEF. First lane run pending (needs
-      the image on `:dev`).
+      summary line, `basilisk-pnr-gds` artifact beside the DEF. First lane run: `46252503144`
+      (2026-11-29/30, `main` at `488186b`), 2.6 min, GDS identical per cell and layer to the
+      local stream of the same DEF.
 - [x] Done when: the GDS of `45365266924` opens in KLayout, every non-IO cell has geometry,
       and the probe's tiled DRC on it reproduces the 2026-11-24/25 counts. **Status
       2026-11-27:** the GDS streams (rc 0, top `iguana_chip`; 12 IO cells / 1,962 instances
@@ -2020,8 +2021,9 @@ Two facts set the staging:
       `DRC_JOBS=1`.
 - [x] Where it runs: a "Seal + minimal DRC" step in the `pnr` job after "Stream GDS"
       (best-effort, 120 min), artifact `basilisk-pnr-drc` (sealed GDS, seal log,
-      `drc-minimal/`), and a summary line. First lane run pending (needs the image with the
-      `klayout` Python package on `:dev`).
+      `drc-minimal/`), and a summary line. First lane run: `46252503144` (2026-11-29/30,
+      `main` at `488186b`; synth 3.1 h, P&R 11.9 h), seal + DRC 77 min (`run_drc.py` 75 min),
+      `non-waived: 0`, the same four delay-line rules and counts as the scratch measurement.
 - [x] Result on `45365266924`: `non-waived: 0`. Every item is in `delay_line_D4_O1_6P000`:
 
       | Rule | Probe (flat, 1 mm tiles, 2024 deck) | `make drc` (deep, `e73adb40` deck) |

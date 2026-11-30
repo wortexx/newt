@@ -29,7 +29,8 @@ Cost legend: **[edit]** plain editing, no EDA tools; **[eda]** needs `newt-eda`/
 
 ## 4. Integration
 
-- [ ] 4.1 **[lane]** After the image change is merged and `:dev` is published, the next routed P&R run on `main` (no dedicated run: piggyback on the next one that is dispatched for other reasons, or resume `45365266924` from `drt` with `PNR_STOP_AFTER=final` if one is needed before archiving) publishes `basilisk-pnr-gds`. Verify: the artifact downloads, `make gds` on that run's DEF locally gives the same per-layer counts, and the summary line is present.
+- [x] 4.1 **[lane]** After the image change is merged and `:dev` is published, the next routed P&R run on `main` (no dedicated run: piggyback on the next one that is dispatched for other reasons, or resume `45365266924` from `drt` with `PNR_STOP_AFTER=final` if one is needed before archiving) publishes `basilisk-pnr-gds`. Verify: the artifact downloads, `make gds` on that run's DEF locally gives the same per-layer counts, and the summary line is present.
+  **Done** (run `46252503144`, `main` at `488186b`, the `:dev` built from it): "Stream GDS" took 2.6 min on the VM and published `basilisk-pnr-gds` (209.7 MB). The run's DEF is the same size as `45365266924`'s (178,402,988 bytes). Its sealed GDS (`basilisk-pnr-drc`, which contains the streamed `iguana_chip` unchanged) matches the local stream-and-seal of `45365266924`'s DEF in all 582 cells: same per-layer shape counts, same child instances, same bbox. `basilisk-pnr-gds` downloads (`basilisk.gds.gz` 209,686,502 bytes plus the stream log, 112 s to write), and `gds_summary.sh` on it prints the published line with 1,962 instances of 12 IO cells streamed empty.
 - [x] 4.2 **[edit]** `openspec validate stream-final-gds --strict` passes. Verify: command output.
 
 ## Workflow follow-up
