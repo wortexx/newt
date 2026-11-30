@@ -211,6 +211,42 @@ dependencies:
   deployed_file_hashes:
     .claude/agents/adr-generator.md: sha256:abbf07c6a768a21baa94a1aed858510c8038cb89866461d47ab64817e9f347ac
   content_hash: sha256:870b03e1c10d26b2fd03b7369872ee7493abfca5f508d15406ad09116c39c52d
+- repo_url: github/awesome-copilot
+  name: azure-resource-visualizer
+  host: github.com
+  resolved_commit: f10fdb8b2660ce85c98f220b2f1ca24653768a5c
+  version: unknown
+  virtual_path: skills/azure-resource-visualizer
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .claude/skills/azure-resource-visualizer
+  - .claude/skills/azure-resource-visualizer/LICENSE.txt
+  - .claude/skills/azure-resource-visualizer/SKILL.md
+  - .claude/skills/azure-resource-visualizer/assets/template-architecture.md
+  deployed_file_hashes:
+    .claude/skills/azure-resource-visualizer/LICENSE.txt: sha256:cacacf3e9ede21a9237d9fdef6728ebe7a27d489f6df08cbf946f622ad9b834c
+    .claude/skills/azure-resource-visualizer/SKILL.md: sha256:c22324fcf556d4441320a49360fafe4707440b0c376d7f15ce97f12dd233fe04
+    .claude/skills/azure-resource-visualizer/assets/template-architecture.md: sha256:4f77937ad89eb8d333afb928592f0b5b22a83044083521dacfe55d8b7b1eff22
+  content_hash: sha256:c018cd757ecf745b469ab7d7adeaaffeb48b5dba53f32d28c36eab4ac6f2b0d2
+- repo_url: github/awesome-copilot
+  name: drawio
+  host: github.com
+  resolved_commit: f10fdb8b2660ce85c98f220b2f1ca24653768a5c
+  version: unknown
+  virtual_path: skills/drawio
+  is_virtual: true
+  package_type: claude_skill
+  deployed_files:
+  - .claude/skills/drawio
+  - .claude/skills/drawio/SKILL.md
+  - .claude/skills/drawio/scripts/drawio-to-png.mjs
+  - .claude/skills/drawio/scripts/package.json
+  deployed_file_hashes:
+    .claude/skills/drawio/SKILL.md: sha256:b7ea3e77d64adb6ae4ab5f08c0f7dbe9b238f7033486523e8cc324f80e649256
+    .claude/skills/drawio/scripts/drawio-to-png.mjs: sha256:ddf888061284c38fe7c4f6838c62dd342f16d26beb3f666c54287f5a2f362461
+    .claude/skills/drawio/scripts/package.json: sha256:4f0671a98161a586df441fbe4de3bdb6c52797b71a9810752c27699f18991525
+  content_hash: sha256:4c77e3941e561b9740f20150bee250a2236ab9da207f1e46f4501a5492ba6013
 deployments:
 - kind: project-relative
   target: claude
@@ -385,6 +421,42 @@ deployments:
   content_hash: sha256:22d025d8b7149d0d826615975fea697d55e1f7a423ed4cdd93f3955bf34550e1
 - kind: project-relative
   target: claude
+  value: .claude/skills/azure-resource-visualizer
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/azure-resource-visualizer
+  active_owner: github/awesome-copilot/skills/azure-resource-visualizer
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/azure-resource-visualizer/LICENSE.txt
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/azure-resource-visualizer
+  active_owner: github/awesome-copilot/skills/azure-resource-visualizer
+  content_hash: sha256:cacacf3e9ede21a9237d9fdef6728ebe7a27d489f6df08cbf946f622ad9b834c
+- kind: project-relative
+  target: claude
+  value: .claude/skills/azure-resource-visualizer/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/azure-resource-visualizer
+  active_owner: github/awesome-copilot/skills/azure-resource-visualizer
+  content_hash: sha256:c22324fcf556d4441320a49360fafe4707440b0c376d7f15ce97f12dd233fe04
+- kind: project-relative
+  target: claude
+  value: .claude/skills/azure-resource-visualizer/assets/template-architecture.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/azure-resource-visualizer
+  active_owner: github/awesome-copilot/skills/azure-resource-visualizer
+  content_hash: sha256:4f77937ad89eb8d333afb928592f0b5b22a83044083521dacfe55d8b7b1eff22
+- kind: project-relative
+  target: claude
   value: .claude/skills/azure-well-architected-review
   runtime: null
   scope: project
@@ -428,6 +500,42 @@ deployments:
   - github/awesome-copilot/skills/docs-sync-audit
   active_owner: github/awesome-copilot/skills/docs-sync-audit
   content_hash: sha256:1af66a256a5ef8c86f30e3789c93eb609020d5cf2360871819df51fa99f27bfc
+- kind: project-relative
+  target: claude
+  value: .claude/skills/drawio
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/drawio
+  active_owner: github/awesome-copilot/skills/drawio
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/drawio/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/drawio
+  active_owner: github/awesome-copilot/skills/drawio
+  content_hash: sha256:b7ea3e77d64adb6ae4ab5f08c0f7dbe9b238f7033486523e8cc324f80e649256
+- kind: project-relative
+  target: claude
+  value: .claude/skills/drawio/scripts/drawio-to-png.mjs
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/drawio
+  active_owner: github/awesome-copilot/skills/drawio
+  content_hash: sha256:ddf888061284c38fe7c4f6838c62dd342f16d26beb3f666c54287f5a2f362461
+- kind: project-relative
+  target: claude
+  value: .claude/skills/drawio/scripts/package.json
+  runtime: null
+  scope: project
+  owners:
+  - github/awesome-copilot/skills/drawio
+  active_owner: github/awesome-copilot/skills/drawio
+  content_hash: sha256:4f0671a98161a586df441fbe4de3bdb6c52797b71a9810752c27699f18991525
 - kind: project-relative
   target: claude
   value: .claude/skills/github-actions-efficiency
