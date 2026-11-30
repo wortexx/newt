@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright 2026 the newt project authors.
+  Solderpad Hardware License, Version 0.51, see LICENSE for details.
+  SPDX-License-Identifier: SHL-0.51
+
+  Placeholder logo (change chip-artwork, design D3): used until the real
+  artwork is checked in as src/logo.svg or src/logo.png. Black becomes
+  TopMetal2. ArtistIC fills in {{date}} and {{git_revision}} at logo prepare.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <rect x="0" y="0" width="200" height="200" fill="#ffffff"/>
+  <rect x="6" y="6" width="188" height="188" fill="none" stroke="#000000" stroke-width="6"/>
+  <text x="100" y="92" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold"
+        font-size="56" fill="#000000">newt</text>
+  <text x="100" y="128" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold"
+        font-size="15" fill="#000000">KSE SHA-3 CV-X-IF</text>
+  <text x="100" y="158" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold"
+        font-size="13" fill="#000000">{{date}}</text>
+  <text x="100" y="178" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold"
+        font-size="13" fill="#000000">{{git_revision}}</text>
+</svg>

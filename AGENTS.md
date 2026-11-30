@@ -107,6 +107,11 @@ make gds
 # and density, against the IP waiver list (~75 min, ~30 GB - docs/pnr-pipeline.md)
 make drc-tech seal drc
 
+# logo + die render: ArtistIC puts target/ihp13/artistic/src/logo.{svg,png}
+# (else a placeholder) on TopMetal2, then renders the die with module outlines
+# into target/ihp13/klayout/out/render/ (docs/pnr-pipeline.md "Logo and die render")
+make logo render GDS_DEF=...
+
 # software: build Cheshire test binaries
 make ig-sw-all
 

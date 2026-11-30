@@ -842,18 +842,65 @@ jobs:
       # (a few MB, pinned commit) once per workspace. Measured on this VM for
       # run 45365266924's die (scratch run 46195719904): seal under 5 min, DRC
       # 69 min with one job at a 29.5 GB peak, hence one job and 120 min.
-      - name: Seal + minimal DRC (make seal drc)
+      #
+      # Since chip-artwork (design D6) the steps are seal, logo, DRC, render: the
+      # DRC checks the logo GDS when the logo step wrote one (the sealed GDS
+      # otherwise), and the render runs last so it never delays the DRC result.
+      - name: Seal (make seal)
         if: always()
         continue-on-error: true
-        timeout-minutes: 120
+        timeout-minutes: 30
         run: |
           DEF=target/ihp13/openroad/out/basilisk.final.def
           if [ ! -f target/ihp13/klayout/out/basilisk.gds.gz ]; then
             echo "No streamed GDS, nothing to seal."
             exit 0
           fi
-          make -C target/ihp13/klayout -f klayout.mk seal drc \
-            GDS_DEF="$PWD/$DEF" PROJ_NAME=basilisk DRC_JOBS=1
+          make -C target/ihp13/klayout -f klayout.mk seal GDS_DEF="$PWD/$DEF" PROJ_NAME=basilisk
+
+      # ArtistIC logo on TopMetal2, clear of the existing top metal (chip-artwork,
+      # design D3). `make artwork-tool` fetches ArtistIC at its pinned commit.
+      # Timeout: 26 min for the 4,200 um logo under local emulation (task 3.4).
+      - name: Logo (make logo)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 60
+        run: |
+          if [ ! -f target/ihp13/klayout/out/basilisk.sealed.gds.gz ]; then
+            echo "No sealed GDS, no logo."
+            exit 0
+          fi
+          make -C target/ihp13/klayout -f klayout.mk logo PROJ_NAME=basilisk
+
+      - name: Minimal DRC (make drc)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 120
+        run: |
+          OUT=target/ihp13/klayout/out
+          if [ ! -f "$OUT/basilisk.sealed.gds.gz" ]; then
+            echo "No sealed GDS, nothing to check."
+            exit 0
+          fi
+          if [ -f "$OUT/basilisk.logo.gds.gz" ]; then
+            set -- DRC_GDS="$PWD/$OUT/basilisk.logo.gds.gz" DRC_TOP=basilisk_chip
+          fi
+          make -C target/ihp13/klayout -f klayout.mk drc PROJ_NAME=basilisk DRC_JOBS=1 "$@"
+
+      # The die render with module outlines from the DEF (chip-artwork, design D5).
+      # Timeout: generate 41 + compose 4 + annotate 32 min under local
+      # emulation (task 5.3), so 77 min; twice that for a slower VM core.
+      - name: Render (make render)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 150
+        run: |
+          DEF=target/ihp13/openroad/out/basilisk.final.def
+          if [ ! -f target/ihp13/klayout/out/basilisk.logo.gds.gz ]; then
+            echo "No logo GDS, nothing to render."
+            exit 0
+          fi
+          make -C target/ihp13/klayout -f klayout.mk render GDS_DEF="$PWD/$DEF" PROJ_NAME=basilisk
 
       - name: Stage-status summary
         if: always()
@@ -919,7 +966,10 @@ jobs:
                 target/ihp13/klayout/out/basilisk.gds.gz \
                 target/ihp13/klayout/out/basilisk.seal.log \
                 target/ihp13/klayout/out/basilisk.sealed.gds.gz \
-                target/ihp13/klayout/out/drc-minimal
+                target/ihp13/klayout/out/drc-minimal \
+                "$(ls target/ihp13/klayout/out/basilisk.logo.gds.gz 2>/dev/null || echo target/ihp13/klayout/out/basilisk.sealed.gds.gz)"
+              # The logo and render outcome (chip-artwork).
+              bash target/ihp13/artistic/scripts/artwork_summary_line.sh target/ihp13/klayout/out
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -959,6 +1009,25 @@ jobs:
             target/ihp13/klayout/out/basilisk.sealed.gds.gz
             target/ihp13/klayout/out/basilisk.seal.log
             target/ihp13/klayout/out/drc-minimal/
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: ignore
+
+      # The logo GDS, its merge record and geometry, and the render images
+      # (chip-artwork, spec ci-pipeline "P&R lane publishes the logo GDS and the
+      # die render"). The GDS and images are already compressed.
+      - name: Upload artwork
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: basilisk-pnr-artwork
+          path: |
+            target/ihp13/klayout/out/basilisk.logo.gds.gz
+            target/ihp13/klayout/out/basilisk.logo.log
+            target/ihp13/klayout/out/basilisk.logo_merge.json
+            target/ihp13/klayout/out/basilisk.logo_geometry.svg
+            target/ihp13/klayout/out/basilisk.render.log
+            target/ihp13/klayout/out/render/
           retention-days: 30
           compression-level: 0
           if-no-files-found: ignore

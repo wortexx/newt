@@ -92,6 +92,17 @@ check_contains "python3 klayout package is ${EXPECT_KLAYOUT_VERSION}" "${EXPECT_
 check_contains "python3 klayout.db reads the probe GDS" "TOP" \
   python3 -c 'import sys, klayout.db as db; ly = db.Layout(); ly.read(sys.argv[1]); print(ly.top_cell().name)' \
   "$kltmp/probe.gds"
+# ArtistIC (target/ihp13/artistic, change chip-artwork) calls inkscape to
+# rasterize SVG artwork and export outline labels, potrace to trace module
+# outlines, and Pillow/img2pdf to compose the render. All run headless.
+check "inkscape"     inkscape --version
+check "potrace"      potrace --version
+check "python3 PIL, img2pdf, numpy, scipy, shapely" python3 -c 'import PIL, img2pdf, numpy, scipy, shapely'
+printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect x="8" y="8" width="48" height="48"/></svg>' \
+  > "$kltmp/probe.svg"
+check "inkscape exports SVG to PNG, no display" \
+  env -u DISPLAY inkscape "$kltmp/probe.svg" --export-filename="$kltmp/probe.png"
+check "inkscape probe PNG exists" test -s "$kltmp/probe.png"
 rm -rf "$kltmp"
 
 # Python modules the flow's RTL generators import at `make ig-hw-all` time

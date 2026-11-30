@@ -475,6 +475,77 @@ make drc [DRC_JOBS=1]                      # needs out/basilisk.sealed.gds.gz
   seal log, `drc-minimal/`) and adds a line to the run summary
   (`scripts/drc_summary_line.sh`). Non-waived items never fail the run.
 
+## Logo and die render (`target/ihp13/artistic/`)
+
+After the seal, [ArtistIC](https://github.com/pulp-platform/artistic) puts a
+logo on TopMetal2 and renders the die (`docs/infra-plan.md` Phase 19 Stage E;
+change `chip-artwork`).
+
+```bash
+make logo [GDS_DEF=...]     # needs out/basilisk.sealed.gds.gz; writes out/basilisk.logo.gds.gz
+make drc DRC_GDS=$PWD/target/ihp13/klayout/out/basilisk.logo.gds.gz DRC_TOP=basilisk_chip
+make render GDS_DEF=...     # needs the logo GDS and the final DEF; writes out/render/
+make artwork GDS_DEF=...    # logo, then render
+```
+
+- **ArtistIC** is fetched at croc's pin (`ARTISTIC_REV` in `artistic.mk`) into
+  `target/ihp13/artistic/artistic/` (ignored by git), like the KLayout tech.
+  `newt.toml` is the project. Each run writes `newt.gen.toml` from it with
+  the real paths: sealed GDS, IHP's `sg13g2.lyt`, logo GDS, DEF, macro LEFs and
+  the seal offset. ArtistIC's intermediate files go to `artistic/work/`.
+- **Artwork slot.** `make logo` takes `target/ihp13/artistic/src/logo.svg`,
+  else `src/logo.png`, else `src/logo_placeholder.svg`. The placeholder shows
+  "newt", the thesis line, the date and the git revision. Which one was used
+  is the first line of `out/basilisk.logo.log`. The checked-in `logo.svg`
+  (KSE, the newt, "Newt") is traced from the colour original
+  `src/logo_source.png` by `scripts/logo_to_svg.sh --spots --stamp <png> <svg>`: it
+  flattens transparency onto white, thresholds at 50% and crops to the
+  inked area, then traces with potrace. Metal is one bit per feature, so
+  the colour is lost either way. `--spots` also cuts the newt's black body
+  spots out as holes. They are darker than the body, so otherwise they
+  vanish into the metal. `--stamp` adds `{{date}}` and `{{git_revision}}` bottom
+  right. ArtistIC fills them in at `logo prepare` with the build date and the
+  short HEAD revision.
+- **Logo.** It is fitted into 4,200 × 4,200 µm at the die centre (by height: about 3,470 × 4,200 µm), as 4 µm TopMetal2
+  squares at a 6 µm pitch, each kept 2 µm from existing TopMetal2. Squares
+  that would come closer are left out along the power-grid stripes
+  (2,356 of 13,019 with the 1,500 µm placeholder). The output's top cell is
+  `basilisk_chip`, holding `iguana_chip_sealed` unchanged and `basilisk_logo`.
+  It also writes `out/basilisk.logo_merge.json` (placed/rejected counts) and
+  `out/basilisk.logo_geometry.svg`.
+  `scripts/check_logo_clearance.py --gds out/basilisk.logo.gds.gz` checks
+  the spacing independently.
+- **DRC input.** `make drc` checks the sealed GDS by default. With
+  `DRC_GDS`/`DRC_TOP` it checks the logo GDS. The lane does that whenever
+  the logo GDS exists, so the DRC covers the logo. The waiver list never
+  covers logo shapes.
+- **Render.** `render generate`/`compose` draw the routing layers (Cont …
+  TopMetal2, TopMetal2 translucent white) to
+  `out/render/basilisk_render.{png,jpg,pdf}`, 4,096 px wide plus the shadow
+  margin. `render annotate` adds the module outlines from the DEF
+  (`basilisk_modules.*`): CVA6, both Keccak units, LLC, iDMA, the
+  peripherals. The regions don't overlap
+  (`method = "density"`), so the SRAM macros, which sit inside CVA6 and the LLC, are
+  drawn as part of those. `scripts/check_outline_modules.py
+  newt.gen.toml <def>` lists how many DEF components each module key
+  selects, and fails on a key that selects none.
+- **Tools.** KLayout, Inkscape, potrace, Pillow, img2pdf, NumPy, SciPy and
+  Shapely, all in `newt-eda`. Python ≥ 3.11.
+- **Cost.** Locally under amd64 emulation, on run `45365266924`'s die, with
+  the 4,200 µm logo: logo 26 min at a 5.1 GiB peak; render generate 41 min
+  (5.1 GiB), compose 4 min (1.8 GiB), annotate 32 min (5.2 GiB). Native
+  amd64 on the lane VM is much faster: `make logo` took 3 min there, and the
+  minimal DRC of the logo GDS 78 min at 28.9 GiB, as for the sealed GDS
+  (scratch run `46503198674`).
+- **Local caveat.** On a macOS Docker bind mount, `render annotate` writes its
+  outputs but then exits 1. It can't remove its empty temp directory under
+  `work/`.
+- **Lane.** "Logo (make logo)", "Minimal DRC (make drc)" and "Render (make
+  render)" run after "Seal (make seal)". Each is best-effort and never fails
+  the run. `basilisk-pnr-artwork` carries the logo GDS, its log, merge
+  JSON, geometry SVG, the render log and `render/`. The run summary gets a
+  line from `artistic/scripts/artwork_summary_line.sh`.
+
 ## Notes from real bring-up (task 2.4)
 
 - **A sibling workflow's checkout destroyed a finished run's checkpoints

@@ -18,6 +18,7 @@
 #   make drc-tech                    # fetch the pinned KLayout tech (once)
 #   make seal [SEAL_MARGIN=42]       # out/$(PROJ_NAME).sealed.gds.gz, top <top>_sealed
 #   make drc [DRC_JOBS=1]            # minimal DRC of the sealed GDS -> out/drc-minimal/
+#   make drc DRC_GDS=out/$(PROJ_NAME).logo.gds.gz DRC_TOP=$(PROJ_NAME)_chip   # or of the logo GDS
 
 KLAYOUT ?= klayout
 
@@ -75,6 +76,10 @@ SEAL_LOG    := $(GDS_OUT_DIR)/$(PROJ_NAME).seal.log
 DRC_JOBS    ?= 1
 DRC_DIR     := $(GDS_OUT_DIR)/drc-minimal
 DRC_WAIVERS ?= $(KLAYOUT_DIR)/drc-waivers.yaml
+# The GDS to check and its top cell: the sealed GDS by default, or the logo GDS
+# (change chip-artwork, design D4): make drc DRC_GDS=$(LOGO_OUT) DRC_TOP=$(PROJ_NAME)_chip
+DRC_GDS     ?= $(SEAL_OUT)
+DRC_TOP     ?= $(TOP_DESIGN)_sealed
 
 gds:
 	@test -f "$(GDS_DEF)" || { echo "ERROR: DEF not found: $(GDS_DEF) (set GDS_DEF=...)" >&2; exit 1; }
@@ -110,11 +115,14 @@ seal-clean:
 	rm -f $(SEAL_RING) $(SEAL_OUT) $(SEAL_LOG)
 
 drc: drc-tech
-	@test -f "$(SEAL_OUT)" || { echo "ERROR: sealed GDS not found: $(SEAL_OUT) (run make seal)" >&2; exit 1; }
-	$(KLAYOUT_DIR)/scripts/drc.sh "$(IHP_KLAYOUT)" "$(SEAL_OUT)" "$(TOP_DESIGN)_sealed" \
+	@test -f "$(DRC_GDS)" || { echo "ERROR: GDS to check not found: $(DRC_GDS) (run make seal, or set DRC_GDS=...)" >&2; exit 1; }
+	$(KLAYOUT_DIR)/scripts/drc.sh "$(IHP_KLAYOUT)" "$(DRC_GDS)" "$(DRC_TOP)" \
 		"$(DRC_DIR)" "$(DRC_JOBS)" "$(DRC_WAIVERS)"
 
 drc-clean:
 	rm -rf $(DRC_DIR)
 
 .PHONY: gds gds-clean drc-tech seal seal-clean drc drc-clean
+
+# Stage E: logo and die render (change chip-artwork). Uses the variables above.
+include $(TARGET_DIR)/artistic/artistic.mk

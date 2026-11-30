@@ -8,3 +8,11 @@ procpath
 # IHP's KLayout DRC runner imports klayout.db; same version as the KLayout .deb
 # in docker/all/Dockerfile (target/ihp13/klayout, change seal-and-drc-gds)
 klayout==0.30.5
+# ArtistIC (target/ihp13/artistic, change chip-artwork): image composition and
+# PDF output. img2pdf pulls in pikepdf.
+Pillow==13.0.0
+img2pdf==0.6.3
+# ArtistIC's density module outlines ([render.outlines] method = "density").
+numpy==2.5.5
+scipy==1.18.1
+shapely==2.2.0
