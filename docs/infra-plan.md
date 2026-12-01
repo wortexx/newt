@@ -2042,11 +2042,35 @@ Two facts set the staging:
 
 ### Stage E — ArtistIC logo and die render  (`chip-artwork`, ~3 days)
 
-- [ ] ArtistIC (`pulp-platform/artistic`, croc's `artistic/`) as a pinned dependency, with a
-      `newt.toml` (placement, layers, colours). Tools: Inkscape, potrace, img2pdf, Pillow.
-- [ ] Logo on top metal clear of the TopMetal1/2 power grid; minimal DRC on the merged GDS
-      (logo spacing is not checked by ArtistIC itself).
-- [ ] Die render for the thesis (the logo is optional; the render is wanted either way).
+- [x] ArtistIC (`pulp-platform/artistic`) pinned at croc's `c744c4f0`: `make artwork-tool`
+      (`target/ihp13/artistic/scripts/fetch_artistic.sh`) clones it into
+      `target/ihp13/artistic/artistic/` (git-ignored, stamped, HEAD-checked). `newt.toml`
+      holds the placement, layer, colours and module outlines; `artistic.mk` is included from
+      `klayout.mk`, so no synth cache key input moves. `newt-eda` gains Inkscape, potrace,
+      Pillow, img2pdf, NumPy, SciPy and Shapely (+0.21 GB).
+- [x] Logo: the user's artwork (KSE, a newt, "Newt") traced by
+      `artistic/scripts/logo_to_svg.sh --spots --stamp` into `src/logo.svg`, with the newt's
+      body spots as holes and `{{date}}`/`{{git_revision}}` bottom right. Centred in a
+      4,200 × 4,200 µm box on TopMetal2, 4 µm features on a 6 µm pitch, 2 µm clear of the
+      existing top metal. Measured locally under amd64 emulation on `45365266924`'s sealed
+      GDS: `make logo` 26 min at 5.1 GiB; 61,063 of 73,982 features placed (12,919 left out
+      next to the power grid), 977,008 µm² of metal. `check_logo_clearance.py`: 0 overlaps,
+      0 closer than 2 µm (8 min).
+- [x] Minimal DRC of the logo GDS (`make drc DRC_GDS=…logo.gds.gz DRC_TOP=basilisk_chip`)
+      on the VM (scratch run `46503198674`, `46252503144`'s sealed GDS): `non-waived: 0`,
+      exactly Stage B's four delay-line rules and counts, nothing in `basilisk_logo`;
+      78 min at 28.9 GiB. `make logo` there took 3.0 min natively (26 min under local
+      emulation), the clearance check 53 s. A hand-made test confirms a logo square 1 µm
+      from TopMetal2 is reported (`TM2.b`, exit 1).
+- [x] Die render (`make render`): plain and with density module outlines (CVA6, both Keccak
+      arms, LLC, iDMA, serial link, HyperBus, VGA, USB, SPI, I2C, debug; SRAMs drawn as part
+      of CVA6 and the LLC, since density outlines may not overlap). Locally: generate 41 min
+      (5.1 GiB), compose 4 min, annotate 32 min (5.2 GiB); PNG 4,256 × 3,755, JPEG 9 MB,
+      PDF 27–33 MB.
+- [x] Lane: "Logo", "Minimal DRC" (on the logo GDS when there is one) and "Render" after
+      "Seal", each best-effort (60, 120 and 150 min), artifact `basilisk-pnr-artwork` and a
+      summary line.
+- [ ] First lane run: logo, DRC and render times on the VM.
 
 ### Stage C — Public IO ring  *(deferred; changes the chip)*
 

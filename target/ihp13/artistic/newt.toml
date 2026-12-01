@@ -1,0 +1,162 @@
+# Copyright 2026 the newt project authors.
+# Solderpad Hardware License, Version 0.51, see LICENSE for details.
+# SPDX-License-Identifier: SHL-0.51
+#
+# ArtistIC project for the logo on top metal and the die render (change
+# chip-artwork; docs/pnr-pipeline.md "Logo and die render"). `make logo` and
+# `make render` (artistic.mk) write newt.gen.toml from this file, replacing the
+# @...@ fields with the actual inputs, and run ArtistIC on that. Paths are
+# relative to this directory.
+
+[design]
+name = "basilisk"
+gds = "@SEALED_GDS@"
+work_dir = "work"
+repository = "github.com/wortexx/newt"
+
+[technology]
+# IHP's sg13g2.lyt from the pinned KLayout tech (`make drc-tech`): its
+# connectivity gives the routing stack Cont, Metal1 ... TopVia2, TopMetal2.
+file = "@TECH_LYT@"
+
+[logo]
+source = "@LOGO_SRC@"
+# Centred on the die. The artwork (src/logo.svg: KSE, the newt, "Newt", traced
+# from src/logo_source.png by `scripts/logo_to_svg.sh --spots --stamp`, which
+# keeps the newt's body spots as holes and adds {{date}} and {{git_revision}}
+# bottom right) is fitted into 4,200 x 4,200 um (by height: ~3,470 x 4,200 um).
+# The placeholder was 1,500 um; 3,000 um was tried before (tasks 3.2, 3.4).
+width_um = 4200
+height_um = 4200
+offset_x_um = 0
+offset_y_um = 0
+# Croc's grid: 4 um squares, 2 um apart and at least 2 um from existing
+# TopMetal2. The minimal DRC on the logo GDS checks it (design D4).
+feature_um = 4
+pitch_um = 6
+spacing_um = 2
+max_feature_um = 30
+layer = "top-metal"
+dither = "threshold"
+
+[render]
+input = "@LOGO_GDS@"
+# The sealed die is 7,682 x 6,742 um.
+resolution = [4096, 3595]
+max_px_tile = 4096
+overrender = 2
+layers = "routing"
+margin_um = 0
+palette = "newt"
+formats = ["png", "jpg", "pdf"]
+jpeg_background = "#ffffff"
+
+[render.shadow]
+enabled = true
+opacity = 0.28
+blur_px = 16
+offset_px = [7, 12]
+padding_px = 80
+
+[render.outlines]
+method = "density"
+def = "@DEF@"
+lef_files = "@MACRO_LEFS@"   # a list, filled in by artistic.mk
+# The chip sits at (42, 42) um inside the seal ring (make seal, SEAL_MARGIN).
+offset_um = "@SEAL_OFFSET@"   # [SEAL_MARGIN, SEAL_MARGIN], filled in by artistic.mk
+resolution = 384
+min_area_pixels = 105
+smoothing_px = 12
+fill_opacity = 0.2
+background_opacity = 1
+font_size = 28
+font_weight = "bold"
+label_color = "#ffffff"
+label_border_color = "#000000"
+label_border_width = 2
+avoid_label_overlap = true
+stroke_width = 3.2
+stroke_border_color = "#000000"
+stroke_border_width = 1.6
+formats = ["svg", "png", "pdf", "jpg"]
+
+# Keys select DEF components by hierarchy name: a key's components (split at '.'
+# and '/') must appear in the component's name. scripts/check_outline_modules.py
+# fails on a key that matches nothing. The density method splits the die into
+# non-overlapping regions, so nested keys are refused: the SRAM macros (inside
+# CVA6's caches and the LLC) are drawn as part of those modules, not on their
+# own (design D5).
+[render.outlines.modules]
+i_core_cva6 = { label = "CVA6", color = "#fb120d" }
+i_keccak_cvxif = { label = "Keccak CV-X-IF", color = "#ff8c00" }
+i_keccak_mmio = { label = "Keccak MMIO", color = "#f3d408" }
+i_llc = { label = "LLC", color = "#39729f" }
+i_idma = { label = "iDMA", color = "#80499c" }
+i_serial_link = { label = "Serial link", color = "#43fdaa" }
+i_hyperbus = { label = "HyperBus", color = "#1bb32c" }
+i_axi_vga = { label = "VGA", color = "#d489cc" }
+i_spinal_usb_ohci = { label = "USB", color = "#8cf805" }
+i_spi_host = { label = "SPI", color = "#00ced1" }
+i_i2c = { label = "I2C", color = "#b8860b" }
+i_dbg_dm_top = { label = "Debug", color = "#a0522d" }
+
+# Croc's layer colours. TopMetal2 is translucent so the power grid does not
+# hide the layers under it.
+[palettes.newt]
+background = "#ffffff"
+
+[palettes.newt.layers.Cont]
+color = "#0000cd"
+alpha = 0.8
+
+[palettes.newt.layers.Metal1]
+color = "#0000cd"
+alpha = 0.8
+
+[palettes.newt.layers.Via1]
+color = "#7ccd7c"
+alpha = 0.7
+
+[palettes.newt.layers.Metal2]
+color = "#7ccd7c"
+alpha = 0.7
+
+[palettes.newt.layers.Via2]
+color = "#5c0c02"
+alpha = 0.6
+
+[palettes.newt.layers.Metal3]
+color = "#5c0c02"
+alpha = 0.6
+
+[palettes.newt.layers.Via3]
+color = "#cd3700"
+alpha = 0.5
+
+[palettes.newt.layers.Metal4]
+color = "#cd3700"
+alpha = 0.5
+
+[palettes.newt.layers.Via4]
+color = "#00cd00"
+alpha = 0.5
+
+[palettes.newt.layers.Metal5]
+color = "#00cd00"
+alpha = 0.5
+
+[palettes.newt.layers.TopVia1]
+color = "#7fffd4"
+alpha = 0.5
+
+[palettes.newt.layers.TopMetal1]
+color = "#02673b"
+alpha = 1
+
+[palettes.newt.layers.TopVia2]
+color = "#1e90ff"
+alpha = 0.5
+
+[palettes.newt.layers.TopMetal2]
+color = "#ffffff"
+alpha = 0.4

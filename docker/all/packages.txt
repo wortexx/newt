@@ -23,3 +23,6 @@ patch
 zip
 jq
 which
+inkscape
+potrace
+fonts-dejavu-core
