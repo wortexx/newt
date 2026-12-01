@@ -2070,7 +2070,10 @@ Two facts set the staging:
 - [x] Lane: "Logo", "Minimal DRC" (on the logo GDS when there is one) and "Render" after
       "Seal", each best-effort (60, 120 and 150 min), artifact `basilisk-pnr-artwork` and a
       summary line.
-- [ ] First lane run: logo, DRC and render times on the VM.
+- [x] First lane run: `46542414273` on `main` at `1975163` (2026-12-01, resumed from
+      `46252503144` with only `final` rerun, 1 h 41 min). On the VM: logo 2.7 min, minimal
+      DRC of the logo GDS 71 min with `non-waived: 0` and Stage B's four delay-line rules
+      and counts, render 6.5 min. `basilisk-pnr-artwork` is 352 MB.
 
 ### Stage C — Public IO ring  *(deferred; changes the chip)*
 

@@ -534,12 +534,12 @@ make artwork GDS_DEF=...    # logo, then render
 - **Cost.** Locally under amd64 emulation, on run `45365266924`'s die, with
   the 4,200 µm logo: logo 26 min at a 5.1 GiB peak; render generate 41 min
   (5.1 GiB), compose 4 min (1.8 GiB), annotate 32 min (5.2 GiB). Native
-  amd64 on the lane VM is much faster: `make logo` took 3 min there, and the
-  minimal DRC of the logo GDS 78 min at 28.9 GiB, as for the sealed GDS
-  (scratch run `46503198674`).
+  amd64 on the lane VM is much faster. In lane run `46542414273`, `make logo`
+  took 2.7 min, the minimal DRC of the logo GDS 71 min (28.9 GiB peak in
+  scratch run `46503198674`, as for the sealed GDS), and `make render` 6.5 min.
 - **Local caveat.** On a macOS Docker bind mount, `render annotate` writes its
   outputs but then exits 1. It can't remove its empty temp directory under
-  `work/`.
+  `work/`. On Linux, including the lane, it exits 0.
 - **Lane.** "Logo (make logo)", "Minimal DRC (make drc)" and "Render (make
   render)" run after "Seal (make seal)". Each is best-effort and never fails
   the run. `basilisk-pnr-artwork` carries the logo GDS, its log, merge

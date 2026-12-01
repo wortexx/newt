@@ -9,16 +9,17 @@ logo on TopMetal2.
 | `basilisk_render.jpg` | Plain render of the whole sealed die (7,682 × 6,742 µm) with the logo |
 | `basilisk_modules.jpg` | The same with module outlines and labels from the DEF |
 
-Both are 4,256 × 3,755 px. The PDFs (27 and 33 MB) are left out; `make render`
-writes them next to the JPEGs.
+Both are 4,256 × 3,755 px, copied unchanged from the `basilisk-pnr-artwork`
+artifact of the run below. The PDFs and PNGs in that artifact (27-33 MB each)
+are left out.
 
 ## Where they come from
 
-- **Layout:** P&R run `45365266924`: its DEF and the sealed GDS from its Stage B
-  seal. Run `46252503144` (`main` at `488186b`) has the same layout cell for cell
-  and publishes both, as `basilisk-pnr-def` and `basilisk-pnr-drc`.
-- **Commit:** rendered on branch `chip-artwork` on top of `d204b50`, before that
-  change was merged. The logo stamp reads `d204b50` and 2026-11-30.
+- **Run:** P&R lane run `46542414273` on `main` at `1975163`, which resumed from
+  run `46252503144` (`main` at `488186b`) and redid only the `final` stage. The
+  logo stamp reads 2026-12-01 and `1975163`.
+- **Layout:** the DEF and sealed GDS of that run's `final` stage, rebuilt from
+  the routing checkpoint of run `46252503144`.
 - **Tool:** [ArtistIC](https://github.com/pulp-platform/artistic) at `c744c4f0`
   (`ARTISTIC_REV` in `target/ihp13/artistic/artistic.mk`), configured by
   `target/ihp13/artistic/newt.toml`.
@@ -31,8 +32,10 @@ writes them next to the JPEGs.
 
 ## Regenerate
 
-In the `newt-eda` image (`./use-docker.sh`), with the two artifacts of run
-`46252503144` downloaded:
+The simplest way is another lane run (`pnr.yml`, with `resume_from_run` and
+`resume_exclude=final`), which takes about 1 h 40 min and publishes the JPEGs in
+`basilisk-pnr-artwork`. Locally, in the `newt-eda` image (`./use-docker.sh`),
+with the two artifacts of run `46252503144` downloaded:
 
 ```bash
 mkdir -p target/ihp13/klayout/out
@@ -45,5 +48,5 @@ cp target/ihp13/klayout/out/render/basilisk_render.jpg target/ihp13/klayout/out/
 5 GiB under amd64 emulation. The stamp will read the date and commit of the
 new run. On a macOS Docker bind mount, `render annotate` exits 1 after writing
 its images, because it can't remove its temp directory, so `render/` stays
-empty. Take the JPEGs from `target/ihp13/artistic/work/` instead (this is how
-the committed ones were made).
+empty. Take the JPEGs from `target/ihp13/artistic/work/` instead. On Linux it
+exits 0.
