@@ -38,7 +38,7 @@
 # Run in KLayout batch mode, all inputs as -rd variables (klayout.mk sets them):
 #   klayout -b -rd in_def=... -rd lef_files="a.lef b.lef" -rd gds_files="..." \
 #     -rd layer_map=src/sg13g2.map -rd design_name=iguana_chip \
-#     -rd io_allow='corner|vddpad|...' -rd out_file=out/basilisk.gds.gz \
+#     -rd io_allow='' -rd out_file=out/basilisk.gds.gz \
 #     -r scripts/def2stream.py
 #
 # Exit status: the number of errors (0 = GDS written and every check passed).

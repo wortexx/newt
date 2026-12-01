@@ -71,7 +71,7 @@ report_image "${proj_name}.power" true
 set_wire_rc -clock -layer Metal4
 set_wire_rc -signal -layer Metal4
 # Dont touch IO pads as "remove_buffers" removes them otherwise
-set_dont_touch [get_nets -of_objects [get_pins */PAD]]
+set_dont_touch [get_nets -of_objects [get_pins */pad]]
 set clock_nets [get_nets -of_objects [get_pins -of_objects "*_reg" -filter "name == CLK"]]
 set_dont_touch $clock_nets
 set_dont_use $dont_use_cells

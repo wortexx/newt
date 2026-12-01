@@ -29,6 +29,8 @@ module fixture_iguana;
   wire jtag_tdi;
   wire jtag_tdo;
 
+  wire usb_clk;
+
   wire uart_tx;
   wire uart_rx;
 
@@ -65,6 +67,7 @@ module fixture_iguana;
     .jtag_tms_i     ( jtag_tms    ),
     .jtag_tdi_i     ( jtag_tdi    ),
     .jtag_tdo_o     ( jtag_tdo    ),
+    .usb_clk_i      ( usb_clk ),
     .uart_tx_o      ( uart_tx ),
     .uart_rx_i      ( uart_rx ),
     .i2c_sda_io     ( i2c_sda ),
@@ -123,6 +126,30 @@ module fixture_iguana;
     .hyper_dq_6_io  ( hyper_dq[0][6] ),
     .hyper_dq_7_io  ( hyper_dq[0][7] )
   );
+
+  ///////////////////
+  //  Board pulls  //
+  ///////////////////
+
+  // sg13g2_io has no pull resistors, so the board provides them (change
+  // public-io-ring; list in docs/pnr-pipeline.md, "Pad ring and board pulls").
+  // The VIP also pulls I2C and SPI up; a second pull in the same direction is
+  // harmless.
+  pullup   ( rst_n        );
+  pulldown ( boot_mode[0] );
+  pulldown ( boot_mode[1] );
+  pulldown ( jtag_tck     );
+  pullup   ( jtag_trst_n  );
+  pulldown ( jtag_tms     );
+  pulldown ( jtag_tdi     );
+  pulldown ( jtag_tdo     );
+  pullup   ( uart_tx      );
+  pullup   ( uart_rx      );
+  pullup   ( i2c_sda      );
+  pullup   ( i2c_scl      );
+  pullup   ( spih_csb[0]  );
+  pullup   ( spih_csb[1]  );
+  pulldown ( usb_clk      );
 
   ///////////////
   // HyperBus  //

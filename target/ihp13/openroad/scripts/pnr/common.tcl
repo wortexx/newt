@@ -376,6 +376,7 @@ set_thread_count $threads
 # -----------------------------------------------------------------------
 proc pnr_init_tech {} {
     global openroad_dir pdk_dir dont_use_cells ctsBuf ctsBufRoot iocorner iofill
+    global iosite iocornersite bondPadCell
     source ${openroad_dir}/scripts/init_tech.tcl
 }
 
@@ -423,7 +424,7 @@ proc pnr_read_constraints {} {
 # per-stage comments for which subset that is.
 # -----------------------------------------------------------------------
 proc pnr_set_pad_dont_touch {} {
-    set_dont_touch [get_nets -of_objects [get_pins */PAD]]
+    set_dont_touch [get_nets -of_objects [get_pins */pad]]
 }
 
 proc pnr_set_clock_dont_touch {} {

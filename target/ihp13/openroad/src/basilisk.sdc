@@ -15,15 +15,28 @@
 
 source src/basilisk_instances.sdc
 
+# Pad pins are named directly below. A pattern that matches nothing is only a
+# warning in OpenSTA, so each pad-pin selection goes through expect_objs, which
+# fails the load when the count differs (change public-io-ring, design D6).
+proc expect_objs { n objs label } {
+  set got [llength $objs]
+  if { $got != $n } {
+    error "constraint '$label' matched $got pad pins/cells, expected $n"
+  }
+  puts "Pad constraint '$label': $got"
+  return $objs
+}
+
 
 #############################
 ## Driving Cells and Loads ##
 #############################
 
 # As a default, drive multiple GPIO pads and be driven by such a pad.
-# ixc013_i16x PAD Pin = 1.10943 pF; accomodate for driving up to 12 such pads plus 7pF trace
-set_load [expr 12 * 1.10943 + 7.0] [all_outputs]
-set_driving_cell [all_inputs] -lib_cell ixc013_b16m -pin PAD
+# sg13g2_IOPadIn pad pin = 0.234452 pF (sg13g2_io_typ_1p2V_3p3V_25C.lib);
+# accomodate for driving up to 12 such pads plus 7pF trace
+set_load [expr 12 * 0.234452 + 7.0] [all_outputs]
+set_driving_cell [all_inputs] -lib_cell sg13g2_IOPadInOut16mA -pin pad
 
 # Serial link drives one pad per IO, but may have larger capacity (e.g. FPGA)
 set PINS_SL_FAST [get_ports {slink_clk_o slink_*_o}]
@@ -70,7 +83,7 @@ create_clock -name clk_usb -period $TCK_USB [get_ports usb_clk_i]
 set HYP_TGT_DLY 3.8
 set HYP_ASM_RTT [expr fmod(0.9 + $HYP_TGT_DLY + 3.2 + 5.75 + 1.04, $TCK_SYS)]
 set HYP_RWDSI_FORM [list [expr $HYP_ASM_RTT] [expr $HYP_ASM_RTT + $TCK_SYS / 2]]
-create_clock -name clk_hyp_rwdsi -period $TCK_SYS -waveform $HYP_RWDSI_FORM [get_pins pad_hyper_rwds.i_pad/PAD]
+create_clock -name clk_hyp_rwdsi -period $TCK_SYS -waveform $HYP_RWDSI_FORM [expect_objs 1 [get_pins pad_hyper_rwds.i_pad/pad] "RWDS input clock pin"]
 
 # a reasonable amount less than HYP_TGT_DLY to model fast-fast vs typical-typical
 set HYP_MIN_DLY 3.5
@@ -101,7 +114,7 @@ set_assigned_delay -corner tt -from [get_pins $HYP_TX_DLINE/clk_i] -to [get_pins
 set_assigned_delay -corner tt -from [get_pins $HYP_RX_DLINE/clk_i] -to [get_pins $HYP_RX_DLINE/clk_o] -cell $HYP_TGT_DLY
 
 # Do not produce timing arcs from the TX back to the RX clock or from the RX clock to its TX-timed IO
-set_false_path -from [get_ports hyper_rwds_io] -through [get_pins pad_hyper_rwds.i_pad/PAD]
+set_false_path -from [get_ports hyper_rwds_io] -through [expect_objs 1 [get_pins pad_hyper_rwds.i_pad/pad] "RWDS pad pin"]
 set_false_path -from [get_clocks clk_hyp_rwdsi] -to [get_ports hyper_rwds_io]
 # ToDo: This looks extremely suspicious to me, doesn't this false-path all paths from hyper_rwds_io to everywhere
 # meaning it is only timed as an output and even then with big exceptions?
@@ -261,11 +274,12 @@ set_output_delay -min -add_delay -clock clk_sys -reference_pin $I2C_REFPIN [ exp
 set_output_delay -max -add_delay -clock clk_sys -reference_pin $I2C_REFPIN [ expr $TCK_SYS * 0.35 ] [get_ports i2c_*_io]
 
 # output enable shuld toggle while data is stable see SPI for full reasoning
-foreach pad [get_cells pad_i2c*.i_pad] {
-  set oen [get_pins -of_objects $pad -filter "name == OEN"]
-  set din [get_pins -of_objects $pad -filter "name == DIN"]
-  set_data_check -fall_from $oen -to $din -clock clk_sys -setup [ expr $TCK_SYS * 0.10 ]
-  set_data_check -rise_from $oen -to $din -clock clk_sys -hold  [ expr $TCK_SYS * 0.10 ]
+# (c2p_en is active-high: it rises where the pre-release cell's OEN fell)
+foreach pad [expect_objs 2 [get_cells pad_i2c*.i_pad] "I2C pads"] {
+  set oen [expect_objs 1 [get_pins -of_objects $pad -filter "name == c2p_en"] "I2C c2p_en"]
+  set din [expect_objs 1 [get_pins -of_objects $pad -filter "name == c2p"] "I2C c2p"]
+  set_data_check -rise_from $oen -to $din -clock clk_sys -setup [ expr $TCK_SYS * 0.10 ]
+  set_data_check -fall_from $oen -to $din -clock clk_sys -hold  [ expr $TCK_SYS * 0.10 ]
 }
 
 
@@ -297,8 +311,9 @@ set_output_delay -max -add_delay -clock clk_sys -reference_pin $GPIO_REFPIN [ ex
 puts "USB..."
 # the paths can go from GPIO to the pad and because its bidir back to the USB inputs -> false_path
 foreach pad [list 0 1 2 3 4 5 6 7] {
-    set_false_path -from clk_sys -through [get_pins *pad_gpio_$pad.i_pad/PAD] -to clk_usb
-    set_false_path -from clk_usb -through [get_pins *pad_gpio_$pad.i_pad/PAD] -to clk_sys
+    set gpio_pad [expect_objs 1 [get_pins *pad_gpio_$pad.i_pad/pad] "GPIO $pad pad pin"]
+    set_false_path -from clk_sys -through $gpio_pad -to clk_usb
+    set_false_path -from clk_usb -through $gpio_pad -to clk_sys
     set_false_path -from [get_ports gpio_${pad}_io] -to clk_usb
 }
 
@@ -308,11 +323,11 @@ foreach pad [list 0 1 2 3 4 5 6 7] {
 foreach port [list 0 1 2 3] {
   set cells [get_fanout -only_cells -from [get_nets $CHESHIRE.usb_dm_o_${port}*]]
   set dm_pad [lsearch -inline -glob [lmap cell $cells {get_name $cell}] "*i_pad"]
-  set dm [get_pins -of_objects $dm_pad -filter "name == DIN"]
+  set dm [expect_objs 1 [get_pins -of_objects $dm_pad -filter "name == c2p"] "USB $port D- c2p"]
 
   set cells [get_fanout -only_cells -from [get_nets $CHESHIRE.usb_dp_o_${port}*]]
   set dp_pad [lsearch -inline -glob [lmap cell $cells {get_name $cell}] "*i_pad"]
-  set dp [get_pins -of_objects $dp_pad -filter "name == DIN"]
+  set dp [expect_objs 1 [get_pins -of_objects $dp_pad -filter "name == c2p"] "USB $port D+ c2p"]
 
   set_data_check -fall_from $dm -to $dp -clock clk_usb -setup [ expr -$CLK_UNCERTAINTY - $TCK_USB * 0.1 ]
   set_data_check -fall_from $dm -to $dp -clock clk_usb -hold  [ expr -$CLK_UNCERTAINTY - $TCK_USB * 0.1 ]
@@ -377,9 +392,9 @@ if { ![info exists ::env(HYPER_CONF)] || $::env(HYPER_CONF) ne "NO_HYPERBUS"} {
   set HYP_CS       [get_ports hyper_cs_*]
   set HYP_RST      [get_ports hyper_reset_no]
   set HYP_OUT_CLK  [get_ports hyper_ck_o]
-  set HYP_OUT_DOUT [get_pins {pad_hyper_dq*.i_pad/DIN pad_hyper_rwds.i_pad/DIN}]
-  set HYP_OUT_DOEN [get_pins {pad_hyper_dq*.i_pad/OEN pad_hyper_rwds.i_pad/OEN}]
-  set HYP_OUT_COUT [get_pins pad_hyper_ck.i_pad/DIN]
+  set HYP_OUT_DOUT [expect_objs 9 [get_pins {pad_hyper_dq*.i_pad/c2p pad_hyper_rwds.i_pad/c2p}] "Hyperbus DQ/RWDS c2p"]
+  set HYP_OUT_DOEN [expect_objs 9 [get_pins {pad_hyper_dq*.i_pad/c2p_en pad_hyper_rwds.i_pad/c2p_en}] "Hyperbus DQ/RWDS c2p_en"]
+  set HYP_OUT_COUT [expect_objs 1 [get_pins pad_hyper_ck.i_pad/c2p] "Hyperbus CK c2p"]
 
   # DDR Input: As for serial link, maximize the assumed *transition* interval by maximizing input delay span.
   # However here, transitions happen *at* edge-aligned input clock edges, so they are centered *at* the edges.
@@ -440,13 +455,13 @@ if { ![info exists ::env(HYPER_CONF)] || $::env(HYPER_CONF) ne "NO_HYPERBUS"} {
     set mux_out [get_name $mux]/$MUX_OUT_PIN
     set mux_ctrl [get_name $mux]/$MUX_CONTROL_PIN
     set pad [hyp_pad_of $mux_out]
-    set_false_path -from clk_i -through $mux_ctrl -through $mux_out -to $pad/DIN
+    set_false_path -from clk_i -through $mux_ctrl -through $mux_out -to [expect_objs 1 [get_pins $pad/c2p] "Hyperbus mux pad c2p"]
   }
 
   set mux_out $HYP_DDR_RWDS_MUX/$MUX_OUT_PIN
   set mux_ctrl $HYP_DDR_RWDS_MUX/$MUX_CONTROL_PIN
   set pad [hyp_pad_of $mux_out]
-  set_false_path -from clk_i -through $mux_ctrl -through $mux_out -to $pad/DIN
+  set_false_path -from clk_i -through $mux_ctrl -through $mux_out -to [expect_objs 1 [get_pins $pad/c2p] "Hyperbus mux pad c2p"]
 
 
   # We multicycle the passthrough reset as it does not quite reach through the chip in one cycle

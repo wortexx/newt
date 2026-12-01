@@ -46,15 +46,20 @@ setLayerDirection Metal3 VERTICAL
 # std cells
 add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDD} -power
 add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {VSS} -ground
-# pads
-add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDDCORE} -power
-add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {VSSCORE} -ground
+# pads: sg13g2_io core supply pins (change public-io-ring, design D5)
+add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {vdd} -power
+add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {vss} -ground
+# the supply bondpads' terminals on the pad ring's abutment nets (croc)
+add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {.*vdd_RING} -power
+add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {.*vss_RING} -ground
 # rams
 add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDDARRAY} -power
 
-# pads
-add_global_connection -net {VDDIO} -inst_pattern {.*} -pin_pattern {VDDPAD} -power
-add_global_connection -net {VSSIO} -inst_pattern {.*} -pin_pattern {VSSPAD} -ground
+# pads: sg13g2_io IO supply pins and their abutment-net terminals
+add_global_connection -net {VDDIO} -inst_pattern {.*} -pin_pattern {iovdd} -power
+add_global_connection -net {VSSIO} -inst_pattern {.*} -pin_pattern {iovss} -ground
+add_global_connection -net {VDDIO} -inst_pattern {.*} -pin_pattern {.*iovdd_RING} -power
+add_global_connection -net {VSSIO} -inst_pattern {.*} -pin_pattern {.*iovss_RING} -ground
 
 # connection
 global_connect

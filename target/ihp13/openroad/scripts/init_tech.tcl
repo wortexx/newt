@@ -16,8 +16,11 @@ set pdk_cells_lib ${pdk_dir}/ihp-sg13g2/ihp-sg13g2/libs.ref/sg13g2_stdcell/lib
 set pdk_cells_lef ${pdk_dir}/ihp-sg13g2/ihp-sg13g2/libs.ref/sg13g2_stdcell/lef
 set pdk_sram_lib  ${pdk_dir}/ihp-sg13g2/ihp-sg13g2/libs.ref/sg13g2_sram/lib
 set pdk_sram_lef  ${pdk_dir}/ihp-sg13g2/ihp-sg13g2/libs.ref/sg13g2_sram/lef
-set pdk_io_lib    ${pdk_dir}/future/sg13g2_iocell/
-set pdk_io_lef    ${pdk_dir}/future/sg13g2_iocell/
+# IHP's public IO library (committed views, change public-io-ring design D3)
+# and croc's bonding pad (design D4)
+set pdk_io_lib    ${pdk_dir}/sg13g2_io/lib
+set pdk_io_lef    ${pdk_dir}/sg13g2_io/lef
+set pdk_pad_lef   ${pdk_dir}/bondpad/lef
 
 # LIB
 define_corners tt ff
@@ -27,8 +30,9 @@ read_liberty -corner tt ${pdk_cells_lib}/sg13g2_stdcell_typ_1p20V_25C.lib
 read_liberty -corner ff ${pdk_cells_lib}/sg13g2_stdcell_fast_1p32V_m40C.lib
 
 puts "Init IO cells"
-read_liberty -corner tt ${pdk_io_lib}/sg13g2_iocell_typ_1p2V_3p3V_25C.lib
-read_liberty -corner ff ${pdk_io_lib}/sg13g2_iocell_fast_1p32V_3p3V_m40C.lib
+# sg13g2_io has no 3.3 V fast corner; ff takes the 3.6 V one, as croc does
+read_liberty -corner tt ${pdk_io_lib}/sg13g2_io_typ_1p2V_3p3V_25C.lib
+read_liberty -corner ff ${pdk_io_lib}/sg13g2_io_fast_1p32V_3p6V_m40C.lib
 
 puts "Init SRAM macros"
 # Read Patched SRAMs TODO: add proper corners when released!
@@ -59,7 +63,8 @@ read_lef ${pdk_cells_lef}/sg13g2_tech.lef
 
 puts "Init cell-lef"
 read_lef ${pdk_cells_lef}/sg13g2_stdcell.lef
-read_lef ${pdk_io_lef}/sg13g2_iocell.lef
+read_lef ${pdk_io_lef}/sg13g2_io.lef
+read_lef ${pdk_pad_lef}/bondpad_70x70.lef
 read_lef ${pdk_sram_lef}/RM_IHPSG13_1P_64x64_c2_bm_bist.lef
 read_lef ${pdk_sram_lef}/RM_IHPSG13_1P_256x48_c2_bm_bist.lef
 read_lef ${pdk_sram_lef}/RM_IHPSG13_1P_256x64_c2_bm_bist.lef
@@ -71,8 +76,11 @@ read_lef ${dlyline_dir}/delay_line_D4_O1_6P000.abst.lef
 set ctsBuf [ list sg13g2_buf_16 sg13g2_buf_8 sg13g2_buf_4 sg13g2_buf_2 ]
 set ctsBufRoot sg13g2_buf_8
 
-set iocorner corner
-set iofill [ list filler10u filler4u filler2u filler1u ]
+set iocorner     sg13g2_Corner
+set iofill       [ list sg13g2_Filler10000 sg13g2_Filler4000 sg13g2_Filler2000 sg13g2_Filler1000 sg13g2_Filler400 sg13g2_Filler200 ]
+set iosite       sg13g2_ioSite
+set iocornersite sg13g2_cornerSite
+set bondPadCell  bondpad_70x70
 
 # the repair_timing/repair_design commands try to use IO cells as buffers...
-set dont_use_cells {ixc013_i16x ixc013_b16m ixc013_b16mpup ixc013_b16mpdn}
+set dont_use_cells {sg13g2_IOPad*}

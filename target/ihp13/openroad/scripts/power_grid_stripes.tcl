@@ -48,18 +48,23 @@ proc setLayerDirection { name direction } {
 # std cells
 add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDD} -power
 add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {VSS} -ground
-# pads
-add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDDCORE} -power
-add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {VSSCORE} -ground
+# pads: sg13g2_io core supply pins (change public-io-ring, design D5)
+add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {vdd} -power
+add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {vss} -ground
+# the supply bondpads' terminals on the pad ring's abutment nets (croc)
+add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {.*vdd_RING} -power
+add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {.*vss_RING} -ground
 # rams
 add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDDARRAY} -power
 add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDDARRAY!} -power
 add_global_connection -net {VDD} -inst_pattern {.*} -pin_pattern {VDD!} -power
 add_global_connection -net {VSS} -inst_pattern {.*} -pin_pattern {VSS!} -ground
 
-# pads
-add_global_connection -net {VDDIO} -inst_pattern {.*} -pin_pattern {VDDPAD} -power
-add_global_connection -net {VSSIO} -inst_pattern {.*} -pin_pattern {VSSPAD} -ground
+# pads: sg13g2_io IO supply pins and their abutment-net terminals
+add_global_connection -net {VDDIO} -inst_pattern {.*} -pin_pattern {iovdd} -power
+add_global_connection -net {VSSIO} -inst_pattern {.*} -pin_pattern {iovss} -ground
+add_global_connection -net {VDDIO} -inst_pattern {.*} -pin_pattern {.*iovdd_RING} -power
+add_global_connection -net {VSSIO} -inst_pattern {.*} -pin_pattern {.*iovss_RING} -ground
 
 # connection
 global_connect
@@ -313,6 +318,13 @@ add_pdn_connect -grid {core_grid} -layers {TopMetal2 Metal1}
 ##########################################################################
 
 pdngen -failed_via_report ${report_dir}/${proj_name}_pdngen.rpt -dont_add_pins
+
+# The pad ring: explicit straps for the west/east core supply pads, then check
+# that the pad ring joined the supply nets and is strapped to the core ring
+# (scripts/pdn_pad_connections.tcl, change public-io-ring).
+source scripts/pdn_pad_connections.tcl
+pdn_strap_side_pads
+pdn_check_core_pads
 
 # The delay lines' Metal1-only supply rails, which pdngen leaves 0.44 um short
 # of the core rails (scripts/pdn_delay_line_rails.tcl).

@@ -269,7 +269,7 @@ doing anything else.
 
 | # | Stage | Checkpoint | Gate? | What it does |
 |---|---|---|---|---|
-| 1 | `floorplan` | `power_grid` | **Gate** | Reads the synthesized netlist, links the design, reads SDC, runs `check_setup`/`report_checks` sanity checks, creates the floorplan (ring layout, 2-way or 4-way L1 cache depending on `L1CACHE_WAYS`; die scaled by `pnr_die_scale`, default 1.25, see `die_scale` above), then blocks placement in every gap between a macro and the core edge no wider than `pnr_macro_margin_max` (`scripts/pnr/common.tcl`, default 20 µm; `PNR_MACRO_MARGIN_MAX`, `0` turns it off). The floorplan keeps macros 8 µm (east/west) or 14 µm (south/north) off the core edge, and without the blocking the placer filled those margins with logic the macros wall in (6,308 cells and 9,313 nets routed outside the core in run 38094932339; change `keep-cells-out-of-macro-margins`). The log lists every blockage (`Macro margin blocked: …`) and the total. Before that, it places the two Hyperbus delay lines (`delay_line_D4_O1_6P000`) on the rows' site grid as well as the double-row grid: their x is rounded up from `floor_leftX` (388.32 µm on today's floorplan, not 388.16). The macro abuts standard cells like a multi-row cell, and 0.16 µm off the grid its tie contacts and Activ clash with the neighbouring cells', which fails the foundry deck's `Cnt.a`, `Cnt.b` and `Act.b`. The log has `Delay line <inst> at x <x> y <y> um` for each instance and `Delay lines on the site grid: <n>`. The stage fails with `Delay line <inst> at … is off the standard-cell grid` if one is off the site or row grid (`check_delay_lines_on_grid` in `scripts/floorplan_util.tcl`, change `snap-delay-lines-and-fill-tm1-gaps`). Then it builds the power grid (stripes/rings). Right after `pdngen` it connects the two Hyperbus delay lines (`delay_line_D4_O1_6P000`). They take power only on Metal1 rails, which pdngen leaves 0.44 µm short of the core rails on both sides. So it adds a Metal1 box over each gap, abutting the pin rail (`scripts/pdn_delay_line_rails.tcl`), and logs `Delay-line rail bridges: <n>` (48 on today's floorplan). The stage fails if a delay-line supply rail has no same-net rail within 1 µm on either side, or if the macro is not placed R0 (change `fix-delay-line-power-rails`). pdngen always adds channel-repair straps: TopMetal2 straps shorter than the core, 10 on today's floorplan, whose via stacks are the pads behind two of the router's shorts. The log records `PDN channel repair: on|off` and `PDN TopMetal2 straps shorter than the core: <n>`. `PNR_PDN_REPAIR_CHANNELS` (`scripts/pnr/common.tcl`, default 0; `1` keeps them) removes them, with every via stack under them (`scripts/pdn_repair_straps.tcl`), logging `PDN channel-repair straps removed: <n> (<m> shapes under them)`. It is gated: `check_power_grid -dont_require_terminals` runs on VDD and VSS before and after the removal, the reports go to `basilisk_pgcheck_<net>_{before,after}.rpt`, and the stage fails before saving `power_grid` if the after-check reports anything the before-check did not. The log then has `Power grid check <net>: ok (<k> pre-existing)` or `failed`, followed by the new reports. With the delay-line bridges in place, the before-check reports nothing. The setting acts only when `floorplan` runs (change `clear-sram-corner-router-shorts`; default 0 since `clear-remaining-router-markers`). `chip.tcl` does not set it and keeps the straps. Next it fills every gap between two same-net TopMetal1 supply shapes that is narrower than the layer's spacing (1.64 µm). pdngen leaves such gaps between the core grid's and the SRAM macro grid's via pads over the stacked SRAM columns, and they fail the deck's `TM1.b` (`scripts/pdn_fill_gaps.tcl`). The log has `Same-net TopMetal1 gaps filled: <n>` (12 on today's floorplan). The stage fails with `TopMetal1 gap fill on <net> would touch <other> at x … y … um` if a fill would touch the other supply net. Last, on every run, the same check runs once more on the final grid (`basilisk_pgcheck_<net>_final.rpt`). The log has `Power grid check <net>: clean`, or `failed (<n> reports)` followed by each report, and any report fails the stage before it saves `power_grid`. A run resumed past `floorplan` keeps its checkpoint's grid. Checkpoints made before this check exist still have the delay lines unpowered. Only stage that reads the netlist directly — everything after loads a checkpoint. Changing `PNR_MACRO_MARGIN_MAX`, or resuming a run with this blocking from checkpoints made before it, mixes floorplans: the restore's synth-key guard does not catch it, because the netlist is the same, so do not combine either with `resume_from_run` across that boundary. |
+| 1 | `floorplan` | `power_grid` | **Gate** | Reads the synthesized netlist, links the design, reads SDC, runs `check_setup`/`report_checks` sanity checks, creates the floorplan (ring layout, 2-way or 4-way L1 cache depending on `L1CACHE_WAYS`; core scaled by `pnr_die_scale`, default 1.25, see `die_scale` above; since change `public-io-ring` the core is the invariant: the earlier flow's site-snapped core, moved toward the origin by whole sites and rows, so 6,837.6 × 5,893.02 µm and 1,559 rows on the 4-way floorplan, and the die is that core plus 250 µm of pad ring (180 µm `sg13g2_io` cell + 70 µm bondpad) and the power-ring band on each side: 7,478 × 6,538 µm at 1.25, 120 µm less per axis than before; the log has `Die: …` and `Core: … (<sites> sites x <rows> rows …)`. `src/basilisk_io.tcl` then places the 148 pads at the earlier positions minus 60 µm along each edge (each keeps its place relative to the core), corners, IO fillers and one `bondpad_70x70` per pad outside the IO cell, with the IO terminals on the bondpads; it puts the pads' supply pins on `VDD`/`VSS`/`VDDIO`/`VSSIO` before `connect_by_abutment`, so the pad ring's rails join those nets), then blocks placement in every gap between a macro and the core edge no wider than `pnr_macro_margin_max` (`scripts/pnr/common.tcl`, default 20 µm; `PNR_MACRO_MARGIN_MAX`, `0` turns it off). The floorplan keeps macros 8 µm (east/west) or 14 µm (south/north) off the core edge, and without the blocking the placer filled those margins with logic the macros wall in (6,308 cells and 9,313 nets routed outside the core in run 38094932339; change `keep-cells-out-of-macro-margins`). The log lists every blockage (`Macro margin blocked: …`) and the total. Before that, it places the two Hyperbus delay lines (`delay_line_D4_O1_6P000`) on the rows' site grid as well as the double-row grid: their x is rounded up from `floor_leftX` (388.32 µm on today's floorplan, not 388.16). The macro abuts standard cells like a multi-row cell, and 0.16 µm off the grid its tie contacts and Activ clash with the neighbouring cells', which fails the foundry deck's `Cnt.a`, `Cnt.b` and `Act.b`. The log has `Delay line <inst> at x <x> y <y> um` for each instance and `Delay lines on the site grid: <n>`. The stage fails with `Delay line <inst> at … is off the standard-cell grid` if one is off the site or row grid (`check_delay_lines_on_grid` in `scripts/floorplan_util.tcl`, change `snap-delay-lines-and-fill-tm1-gaps`). Then it builds the power grid (stripes/rings). Right after `pdngen`, `pdn_check_core_pads` (`scripts/pdn_pad_connections.tcl`) fails the stage unless all core supply pads have their `vdd`/`vss` pins on `VDD`/`VSS`, every pad-ring IO supply pin is on `VDDIO`/`VSSIO`, and each of `VDD`/`VSS` has core-ring straps into the pad ring; it logs `Core ring straps into the pad ring <net>: <n> (west …, east …, south …, north …)`. `pdngen -connect_to_pads` straps only the north and south edges, so `pdn_strap_side_pads` draws the west/east ones first: a TopMetal2 strap from each west/east `sg13g2_IOPadVdd`'s TopMetal2 `vdd` pin to the VDD ring, and TopMetal1 strips plus `TopVia2EWNS` arrays from each west/east `sg13g2_IOPadVss`'s `vss` rail to the VSS ring, cut between `pdngen`'s VDD via pads under the VDD ring. It logs `West/east pad straps: …` and fails the stage if a strap would overlap another net's special wiring (change `public-io-ring`, design D5). Right after `pdngen` it connects the two Hyperbus delay lines (`delay_line_D4_O1_6P000`). They take power only on Metal1 rails, which pdngen leaves 0.44 µm short of the core rails on both sides. So it adds a Metal1 box over each gap, abutting the pin rail (`scripts/pdn_delay_line_rails.tcl`), and logs `Delay-line rail bridges: <n>` (48 on today's floorplan). The stage fails if a delay-line supply rail has no same-net rail within 1 µm on either side, or if the macro is not placed R0 (change `fix-delay-line-power-rails`). pdngen always adds channel-repair straps: TopMetal2 straps shorter than the core, 10 on today's floorplan, whose via stacks are the pads behind two of the router's shorts. The log records `PDN channel repair: on|off` and `PDN TopMetal2 straps shorter than the core: <n>`. `PNR_PDN_REPAIR_CHANNELS` (`scripts/pnr/common.tcl`, default 0; `1` keeps them) removes them, with every via stack under them (`scripts/pdn_repair_straps.tcl`), logging `PDN channel-repair straps removed: <n> (<m> shapes under them)`. It is gated: `check_power_grid -dont_require_terminals` runs on VDD and VSS before and after the removal, the reports go to `basilisk_pgcheck_<net>_{before,after}.rpt`, and the stage fails before saving `power_grid` if the after-check reports anything the before-check did not. The log then has `Power grid check <net>: ok (<k> pre-existing)` or `failed`, followed by the new reports. With the delay-line bridges in place, the before-check reports nothing. The setting acts only when `floorplan` runs (change `clear-sram-corner-router-shorts`; default 0 since `clear-remaining-router-markers`). `chip.tcl` does not set it and keeps the straps. Next it fills every gap between two same-net TopMetal1 supply shapes that is narrower than the layer's spacing (1.64 µm). pdngen leaves such gaps between the core grid's and the SRAM macro grid's via pads over the stacked SRAM columns, and they fail the deck's `TM1.b` (`scripts/pdn_fill_gaps.tcl`). The log has `Same-net TopMetal1 gaps filled: <n>` (12 on today's floorplan). The stage fails with `TopMetal1 gap fill on <net> would touch <other> at x … y … um` if a fill would touch the other supply net. Last, on every run, the same check runs once more on the final grid (`basilisk_pgcheck_<net>_final.rpt`). The log has `Power grid check <net>: clean`, or `failed (<n> reports)` followed by each report, and any report fails the stage before it saves `power_grid`. A run resumed past `floorplan` keeps its checkpoint's grid. Checkpoints made before this check exist still have the delay lines unpowered. Only stage that reads the netlist directly — everything after loads a checkpoint. Changing `PNR_MACRO_MARGIN_MAX`, or resuming a run with this blocking from checkpoints made before it, mixes floorplans: the restore's synth-key guard does not catch it, because the netlist is the same, so do not combine either with `resume_from_run` across that boundary. |
 | 2 | `pre_place` | `pre_place` | **Gate** | Repairs tie-cell fanout, then `remove_buffers`. Deliberately its own tiny stage: `remove_buffers` is known to segfault roughly 1 run in 3, and isolating it means a retry only redoes this cheap step, not floorplan/power-grid. The only stage with a configured retry (1). |
 | 3 | `gpl` | `gpl2` | **Gate** | Global placement, two passes. Pass 1 (routability-driven) gives rough parasitics; `repair_design`/`repair_timing -repair_tns 70` clean up setup violations on that rough placement; pass 2 (routability + timing-driven) is the placement that actually carries forward. Both passes start from target density `pnr_gpl_density` (`scripts/pnr/common.tcl`, default 0.50; `PNR_GPL_DENSITY` / the `gpl_density` input override it). Pass 2's timing-driven iterations are virtual (`-keep_resize_below_overflow`, `pnr_gpl_keep_resize`, default 0; `PNR_GPL_KEEP_RESIZE` / the `gpl_keep_resize` input): they re-weight nets but insert no buffers. `gpl.tcl` logs both values. Both passes run routability mode with `-routability_inflation_ratio_coef 2.5 -routability_max_inflation_ratio 2.5`, so cells in congested regions are inflated enough to move; upstream's 1.2 added about 1 % area per routability iteration, and with the macro margins blocked it let the displaced cells pile into the SPI host corner and tripled `grt` overflow (change `keep-cells-out-of-macro-margins`, runs 38254112819 and 38395368038). Only stage besides `drt` that calls `set_thread_count` (up to 32 threads, capped by the VM's core count). |
 | 4 | `dpl` | `dpl` | **Gate** | Detailed (legalized) placement + mirror optimization. Single-threaded. Legalizes with `pnr_dpl_legalizer` (`scripts/pnr/common.tcl`, default `diamond`, OpenROAD's classic legalizer; `PNR_DPL_LEGALIZER=negotiation` selects OpenROAD's default, which leaves cells overlapping on this design). Ends with a **gated** `check_placement`: any overlap, padding or blocked-layer violation fails the stage before its checkpoint is saved, with the counts in `pnr_status.log` and the markers in `basilisk_dpl_check_placement.rpt`. Afterwards `run_pnr.sh` reports how `gpl` ended (below). |
@@ -382,6 +382,46 @@ blanket `PNR_STAGE_TIMEOUT`): `floorplan` 1h, `pre_place` 30m, `gpl` 4h,
 `grt_repair` 6h, `ant` 4h (also 4h in `pnr.yml`, `PNR_TIMEOUT_ANT`), `drt` 16h (24h in `pnr.yml`, `PNR_TIMEOUT_DRT`, as margin over the
 lane's 28-iteration budget, which took 7 h 28 m of `drt` on run 39906592139), `final` 1h.
 
+## Pad ring and board pulls (`target/ihp13/src/mc_pad.sv`)
+
+The pad ring is built from IHP's public IO library `sg13g2_io`. Its LEF,
+Liberty and Verilog are committed under `target/ihp13/pdk/sg13g2_io/`, taken
+from IHP-Open-PDK `e73adb40`, the KLayout-tech pin; `make drc-tech` fetches the
+GDS (change `public-io-ring`). Each pad is still one of the `mc_pad_*`
+wrappers that `hw/iguana_chip.sv` instantiates as `pad_<name>`, with the cell
+as `pad_<name>.i_pad`:
+
+| Wrapper | Cell | Pins | Count |
+| --- | --- | --- | ---: |
+| `mc_pad_in` | `sg13g2_IOPadIn` | `pad`, `p2c` | 7 |
+| `mc_pad_io` | `sg13g2_IOPadInOut16mA` | `pad`, `c2p`, `c2p_en` (active-high), `p2c` | 61 |
+| `mc_pad_vddco` / `mc_pad_gndco` | `sg13g2_IOPadVdd` / `sg13g2_IOPadVss` | core supply | 24 / 24 |
+| `mc_pad_vddio` / `mc_pad_gndio` | `sg13g2_IOPadIOVdd` / `sg13g2_IOPadIOVss` | IO supply | 16 / 16 |
+
+Corners are `sg13g2_Corner`, the gaps are filled with `sg13g2_Filler*`, and
+every pad has a `bondpad_70x70` (from croc, `target/ihp13/pdk/bondpad/`)
+outside it at the die edge.
+
+**Board pulls.** `sg13g2_io` has no pull-up or pull-down pads. The
+pre-release library had them (`ixc013_b16mpup`/`ixc013_b16mpdn`), and these
+pins relied on them. A board must pull them instead:
+
+| Pin | Pull | Why |
+| --- | --- | --- |
+| `rst_ni` | up | reset inactive when undriven |
+| `boot_mode_0_i`, `boot_mode_1_i` | down | boot mode 0 (preload) by default |
+| `jtag_tck_i`, `jtag_tms_i`, `jtag_tdi_i` | down | JTAG idle |
+| `jtag_trst_ni` | up | JTAG not in reset |
+| `jtag_tdo_o` | down | defined level while TDO is not driven |
+| `uart_tx_o`, `uart_rx_i` | up | UART idle (mark) level |
+| `i2c_sda_io`, `i2c_scl_io` | up | I2C open-drain bus |
+| `spih_csb_0_o`, `spih_csb_1_o` | up | SPI chip selects inactive |
+| `usb_clk_i` | down | no USB clock |
+
+Each of these pads has a `// board pull-up` or `// board pull-down` comment in
+`iguana_chip.sv`, and the Questa fixture (`target/sim/src/fixture_iguana.sv`)
+models the same pulls as board components.
+
 ## GDS stream (`target/ihp13/klayout/`)
 
 After the flow, the routed DEF is streamed to GDS with KLayout
@@ -401,10 +441,14 @@ Outputs, in `target/ihp13/klayout/out/`: `basilisk.gds.gz` (top cell
 and never fails the run.
 
 - **Inputs** (`klayout.mk`): the LEFs P&R reads (`init_tech.tcl`, including
-  the delay line's `.abst.lef`), the GDS of the standard cells, the delay
-  line and all six SRAM sizes, and the layer map `src/sg13g2.map` (IHP
-  drawing layers; top-level pin names as text on `<Metal>.txt`, n/25).
-  `scripts/def2stream.py` takes them as `-rd` variables, as croc's does.
+  the delay line's `.abst.lef`, the `sg13g2_io` LEF and the bondpad LEF), the
+  GDS of the standard cells, the delay line, all six SRAM sizes, the IO
+  library and the bondpad, and the layer map `src/sg13g2.map` (IHP drawing
+  layers; top-level pin names as text on `<Metal>.txt`, n/25).
+  `scripts/def2stream.py` takes them as `-rd` variables, as croc's does. The
+  IO library's GDS (71 MB) is not in git: `make gds` first runs `make
+  drc-tech`, which fetches it at the KLayout-tech pin and checks the committed
+  IO views against it (change `public-io-ring`).
 - **Cells.** Every LEF cell is emptied and refilled from its GDS. Each merged
   GDS keeps its own top cells' names, so they bind to the DEF's instances, and
   every other cell in it becomes `G<k>_<name>` (k = position in the GDS
@@ -413,12 +457,13 @@ and never fails the run.
   `RM_IHPSG13_1P_BITKIT_*` cells (found by the scratch DRC probe). Library
   cells the design does not use are dropped; the output has one top cell.
 - **Empty cells.** A cell the DEF instantiates that ends up empty fails the
-  stream, except the pre-release IO library's cells (`ixc013_*`,
-  `vddpad`/`gndpad`/`vddcore`/`gndcore`, `corner`, `filler*u`, `power_cut*`):
-  the pinned PDK has their LEF but no GDS, so the pad ring streams empty
-  until Phase 19 Stage C replaces it with the public `sg13g2_io` cells. The
-  log lists them with instance counts. Empty sub-cells shipped inside the
-  SRAM GDS files are only counted.
+  stream, and the log names it with its instance count. The pad ring included
+  (`sg13g2_IOPad*`, `sg13g2_Corner`, `sg13g2_Filler*`, `bondpad_70x70`): the
+  IO allow-list `GDS_IO_ALLOW` is empty since Phase 19 Stage C, and the log
+  reports `empty allowed cells: 0`. Before that, the pre-release IO cells
+  (`ixc013_*`, `vddpad`, `corner`, …) had no GDS and streamed empty; DEFs of
+  runs before `public-io-ring` stream only from an earlier commit. Empty
+  sub-cells shipped inside the SRAM GDS files are only counted.
 - **Cost.** On run `45365266924`'s 1.74 GB DEF: a 210 MB `basilisk.gds.gz`
   GDS (about 2 GB uncompressed), 6.3 GiB peak memory, 1,962 empty IO
   instances (12 cells). 13.7 min in `newt-eda` under amd64 emulation on an
@@ -446,9 +491,10 @@ make drc [DRC_JOBS=1]                      # needs out/basilisk.sealed.gds.gz
   ring with the PDK's `sealring_code.py` (`scripts/seal_ring.py`) at die +
   `SEAL_MARGIN` µm per side, and places the chip inside it
   (`scripts/merge_seal.py`). Outputs: `out/basilisk.sealed.gds.gz` (top cell
-  `iguana_chip_sealed`) and `out/basilisk.seal.log`. The pads stream empty
-  until Stage C, so the ring's inner edge has to be rechecked against the
-  real pad ring then (#118).
+  `iguana_chip_sealed`) and `out/basilisk.seal.log`. Since Stage C the GDS
+  has the real pad ring, with bondpads at the die edge: the seal ring around
+  it was checked with the minimal DRC below on the pad ring alone (change
+  `public-io-ring`; no items, #118).
 - **DRC.** `scripts/drc.sh` runs `run_drc.py --minimum_drc --no_density
   --no_feol --run_mode=deep` into `out/drc-minimal/`, then
   `scripts/drc_summary.py` writes `drc-summary.txt`: per rule, the total,

@@ -56,11 +56,16 @@ set RamSize2048x64_H  [ord::dbu_to_microns [$RamMaster2048x64 getHeight]]
 ##########################################################################
 # Taped-out Basilisk die. pnr_die_scale (scripts/pnr/common.tcl, or
 # PNR_DIE_SCALE; 1.0 when neither is set) scales the core's width and height,
-# keeping the pad and power-ring margins below, so utilization drops by about
-# 1/scale^2. Macros are placed relative to the core edges and follow it; pads
-# keep their absolute positions along each edge (basilisk_io.tcl), which
-# leaves unused pad sites near two corners on a larger die
-# (openspec/changes/raise-gpl-density-target design D5).
+# so utilization drops by about 1/scale^2. Macros are placed relative to the
+# core edges and follow it; pads keep their positions along each edge relative
+# to the core (basilisk_io.tcl), which leaves unused pad sites near two corners
+# on a larger die (openspec/changes/raise-gpl-density-target design D5).
+#
+# The core is the invariant (change public-io-ring, design D2): it is the core
+# every run before that change had at the same scale, computed with the
+# pre-release pad ring's 310 um depth (legacyPadMargin). The die is that core
+# plus the sg13g2_io ring: IO cell depth padD plus the bondpad padBond outside
+# it, then the power-ring space floorMargin - 60 um less per side than before.
 set chipW_tapeout    6230.0
 set chipH_tapeout    5478.0
 if { [info exists ::env(PNR_DIE_SCALE)] && $::env(PNR_DIE_SCALE) ne "" } {
@@ -70,8 +75,14 @@ if { [info exists ::env(PNR_DIE_SCALE)] && $::env(PNR_DIE_SCALE) ne "" } {
 } else {
     set dieScale 1.0
 }
-# thickness of annular ring for pads
-set padMargin         310.0
+# thickness of annular ring for pads: sg13g2_io cell depth and pitch width,
+# bondpad (bondpad_70x70) outside the cell at the die edge
+set padD              180.0
+set padW               80.0
+set padBond            70.0
+set padMargin         [expr {$padD + $padBond}]
+# the pre-release pad ring's depth, kept only to reproduce the earlier core
+set legacyPadMargin   310.0
 
 # thickness of annular ring for power-ring
 set floorMargin        90.0
@@ -81,11 +92,15 @@ set floorPaddingX       8.0
 set floorPaddingY      14.0
 
 set coreMargin        [expr $padMargin + $floorMargin]
+set legacyCoreMargin  [expr $legacyPadMargin + $floorMargin]
 
-# Whole microns, so the IO rows stay on the 1 um IOSite grid.
-set chipW [expr {round(($chipW_tapeout - 2*$coreMargin) * $dieScale + 2*$coreMargin)}].0
-set chipH [expr {round(($chipH_tapeout - 2*$coreMargin) * $dieScale + 2*$coreMargin)}].0
-utl::report "Die: $chipW x $chipH um (core scale $dieScale of the taped-out $chipW_tapeout x $chipH_tapeout)"
+# Whole microns, so the IO rows stay on the 1 um IO site grid. The core size is
+# exactly the earlier flow's (die - 2*legacyCoreMargin), the die follows it.
+set coreW [expr {round(($chipW_tapeout - 2*$legacyCoreMargin) * $dieScale)}]
+set coreH [expr {round(($chipH_tapeout - 2*$legacyCoreMargin) * $dieScale)}]
+set chipW [expr {$coreW + 2*round($coreMargin)}].0
+set chipH [expr {$coreH + 2*round($coreMargin)}].0
+utl::report "Die: $chipW x $chipH um, pad ring + power ring $coreMargin um per side (core scale $dieScale of the taped-out $chipW_tapeout x $chipH_tapeout)"
 
 # minimum macro-to-macro distance
 set macroMargin        10.0
@@ -101,8 +116,34 @@ set haloBlockT         1.0
 ##########################################################################
 
 utl::report "Rotated Floorplan"
+# The core box is the earlier flow's site-snapped core (legacyCoreMargin on the
+# legacy die), moved toward the origin by whole sites and rows - about the 60 um
+# the pad ring shrank - so it is already on the site grid and keeps its exact
+# width, height and row count (public-io-ring design D2). Computed in DBU.
+set coreSite ""
+foreach lib [[ord::get_db] getLibs] {
+    set s [$lib findSite CoreSite]
+    if { $s ne "NULL" && $s ne "" } { set coreSite $s }
+}
+if { $coreSite eq "" } { error "floorplan: site CoreSite not found in the loaded LEFs" }
+set dbu      [[[ord::get_db] getTech] getDbUnitsPerMicron]
+set siteWdbu [$coreSite getWidth]
+set rowHdbu  [$coreSite getHeight]
+set legacyMdbu [expr {round($legacyCoreMargin * $dbu)}]
+set legacyLLx  [expr {(($legacyMdbu + $siteWdbu - 1) / $siteWdbu) * $siteWdbu}]
+set legacyLLy  [expr {(($legacyMdbu + $rowHdbu - 1) / $rowHdbu) * $rowHdbu}]
+set nSites     [expr {(($coreW + 2*round($legacyCoreMargin)) * $dbu - $legacyMdbu - $legacyLLx) / $siteWdbu}]
+set nRows      [expr {(($coreH + 2*round($legacyCoreMargin)) * $dbu - $legacyMdbu - $legacyLLy) / $rowHdbu}]
+set shiftDbu   [expr {round(($legacyCoreMargin - $coreMargin) * $dbu)}]
+set coreLLx    [expr {$legacyLLx - round(double($shiftDbu) / $siteWdbu) * $siteWdbu}]
+set coreLLy    [expr {$legacyLLy - round(double($shiftDbu) / $rowHdbu) * $rowHdbu}]
+set coreURx    [expr {$coreLLx + $nSites * $siteWdbu}]
+set coreURy    [expr {$coreLLy + $nRows * $rowHdbu}]
+set coreBox    [lmap v [list $coreLLx $coreLLy $coreURx $coreURy] {expr {double($v) / $dbu}}]
+utl::report "Core: $coreBox um ($nSites sites x $nRows rows, the earlier core moved by whole sites/rows)"
+
 initialize_floorplan -die_area "0 0 $chipW $chipH" \
-                     -core_area "$coreMargin $coreMargin [expr $chipW-$coreMargin] [expr $chipH-$coreMargin]" \
+                     -core_area $coreBox \
                      -site "CoreSite"
 
 # ToDo: get sites from stdcell lef as union of all regex-matches "^\s*SITE\s+([0-9a-zA-Z_]+)\s*;\s*$"

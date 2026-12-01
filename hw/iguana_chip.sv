@@ -88,6 +88,10 @@ module iguana_chip import iguana_pkg::*; import cheshire_pkg::*; (
   inout  wire hyper_dq_7_io
 );
 
+  // The pad instances below are one aligned table per interface; Verible's
+  // 100-column limit would break that table up.
+  // verilog_lint: waive-start line-length
+
   // SoC IO
   logic       soc_clk_i;
   logic       soc_rtc_i;
@@ -95,13 +99,15 @@ module iguana_chip import iguana_pkg::*; import cheshire_pkg::*; (
   logic       soc_test_mode_i;
   logic [1:0] soc_boot_mode_i;
 
+  // sg13g2_io has no pull resistors: the pads marked "board pull-up/-down" need
+  // that pull on the board (docs/pnr-pipeline.md, "Pad ring and board pulls").
   mc_pad_in     pad_clk         ( .pad_io ( clk_i         ), .d_o ( soc_clk_i          ) );
   mc_pad_in     pad_rtc         ( .pad_io ( rtc_i         ), .d_o ( soc_rtc_i          ) );
-  mc_pad_io_pu  pad_rst_n       ( .pad_io ( rst_ni        ), .d_o ( soc_rst_ni         ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
+  mc_pad_io     pad_rst_n       ( .pad_io ( rst_ni        ), .d_o ( soc_rst_ni         ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-up
   assign soc_test_mode_i = 1'b0;
-  //mc_pad_io_pd  pad_test_mode   ( .pad_io ( test_mode_i   ), .d_o ( soc_test_mode_i    ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
-  mc_pad_io_pd  pad_boot_mode_0 ( .pad_io ( boot_mode_0_i ), .d_o ( soc_boot_mode_i[0] ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
-  mc_pad_io_pd  pad_boot_mode_1 ( .pad_io ( boot_mode_1_i ), .d_o ( soc_boot_mode_i[1] ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
+  //mc_pad_io     pad_test_mode   ( .pad_io ( test_mode_i   ), .d_o ( soc_test_mode_i    ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-down
+  mc_pad_io     pad_boot_mode_0 ( .pad_io ( boot_mode_0_i ), .d_o ( soc_boot_mode_i[0] ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-down
+  mc_pad_io     pad_boot_mode_1 ( .pad_io ( boot_mode_1_i ), .d_o ( soc_boot_mode_i[1] ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-down
 
   // JTAG interface
   logic soc_jtag_tck_i;
@@ -111,18 +117,18 @@ module iguana_chip import iguana_pkg::*; import cheshire_pkg::*; (
   logic soc_jtag_tdo_o;
   logic soc_jtag_tdo_oe_o;
 
-  mc_pad_io_pd  pad_jtag_tck    ( .pad_io ( jtag_tck_i   ), .d_o ( soc_jtag_tck_i   ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
-  mc_pad_io_pu  pad_jtag_trst_n ( .pad_io ( jtag_trst_ni ), .d_o ( soc_jtag_trst_ni ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
-  mc_pad_io_pd  pad_jtag_tms    ( .pad_io ( jtag_tms_i   ), .d_o ( soc_jtag_tms_i   ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
-  mc_pad_io_pd  pad_jtag_tdi    ( .pad_io ( jtag_tdi_i   ), .d_o ( soc_jtag_tdi_i   ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
-  mc_pad_io_pd  pad_jtag_tdo    ( .pad_io ( jtag_tdo_o   ), .d_i ( soc_jtag_tdo_o   ), .d_o (      ), .oe_i ( soc_jtag_tdo_oe_o ) );
+  mc_pad_io     pad_jtag_tck    ( .pad_io ( jtag_tck_i   ), .d_o ( soc_jtag_tck_i   ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-down
+  mc_pad_io     pad_jtag_trst_n ( .pad_io ( jtag_trst_ni ), .d_o ( soc_jtag_trst_ni ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-up
+  mc_pad_io     pad_jtag_tms    ( .pad_io ( jtag_tms_i   ), .d_o ( soc_jtag_tms_i   ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-down
+  mc_pad_io     pad_jtag_tdi    ( .pad_io ( jtag_tdi_i   ), .d_o ( soc_jtag_tdi_i   ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-down
+  mc_pad_io     pad_jtag_tdo    ( .pad_io ( jtag_tdo_o   ), .d_i ( soc_jtag_tdo_o   ), .d_o (      ), .oe_i ( soc_jtag_tdo_oe_o ) ); // board pull-down
 
   // UART interface
   logic soc_uart_tx_o;
   logic soc_uart_rx_i;
 
-  mc_pad_io_pu  pad_uart_tx  ( .pad_io ( uart_tx_o ), .d_i ( soc_uart_tx_o ), .d_o (      ), .oe_i ( 1'b1 ) );
-  mc_pad_io_pu  pad_uart_rx  ( .pad_io ( uart_rx_i ), .d_o ( soc_uart_rx_i ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
+  mc_pad_io     pad_uart_tx  ( .pad_io ( uart_tx_o ), .d_i ( soc_uart_tx_o ), .d_o (      ), .oe_i ( 1'b1 ) ); // board pull-up
+  mc_pad_io     pad_uart_rx  ( .pad_io ( uart_rx_i ), .d_o ( soc_uart_rx_i ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-up
 
   // I2C interface
   logic soc_i2c_sda_o;
@@ -132,8 +138,8 @@ module iguana_chip import iguana_pkg::*; import cheshire_pkg::*; (
   logic soc_i2c_scl_i;
   logic soc_i2c_scl_en_o;
 
-  mc_pad_io_pu  pad_i2c_sda  ( .pad_io ( i2c_sda_io ), .d_i ( soc_i2c_sda_o ), .d_o ( soc_i2c_sda_i ), .oe_i ( soc_i2c_sda_en_o ) );
-  mc_pad_io_pu  pad_i2c_scl  ( .pad_io ( i2c_scl_io ), .d_i ( soc_i2c_scl_o ), .d_o ( soc_i2c_scl_i ), .oe_i ( soc_i2c_scl_en_o ) );
+  mc_pad_io     pad_i2c_sda  ( .pad_io ( i2c_sda_io ), .d_i ( soc_i2c_sda_o ), .d_o ( soc_i2c_sda_i ), .oe_i ( soc_i2c_sda_en_o ) ); // board pull-up
+  mc_pad_io     pad_i2c_scl  ( .pad_io ( i2c_scl_io ), .d_i ( soc_i2c_scl_o ), .d_o ( soc_i2c_scl_i ), .oe_i ( soc_i2c_scl_en_o ) ); // board pull-up
 
   // SPI host interface
   logic                 soc_spih_sck_o;
@@ -145,8 +151,8 @@ module iguana_chip import iguana_pkg::*; import cheshire_pkg::*; (
   logic [ 3:0]          soc_spih_sd_i;
 
   mc_pad_io     pad_spih_sck   ( .pad_io ( spih_sck_o   ), .d_i ( soc_spih_sck_o    ), .oe_i ( soc_spih_sck_en_o    ), .d_o ( ) );
-  mc_pad_io_pu  pad_spih_csb_0 ( .pad_io ( spih_csb_0_o ), .d_i ( soc_spih_csb_o[0] ), .oe_i ( soc_spih_csb_en_o[0] ), .d_o ( ) );
-  mc_pad_io_pu  pad_spih_csb_1 ( .pad_io ( spih_csb_1_o ), .d_i ( soc_spih_csb_o[1] ), .oe_i ( soc_spih_csb_en_o[1] ), .d_o ( ) );
+  mc_pad_io     pad_spih_csb_0 ( .pad_io ( spih_csb_0_o ), .d_i ( soc_spih_csb_o[0] ), .oe_i ( soc_spih_csb_en_o[0] ), .d_o ( ) ); // board pull-up
+  mc_pad_io     pad_spih_csb_1 ( .pad_io ( spih_csb_1_o ), .d_i ( soc_spih_csb_o[1] ), .oe_i ( soc_spih_csb_en_o[1] ), .d_o ( ) ); // board pull-up
   mc_pad_io     pad_spih_sd_0  ( .pad_io ( spih_sd_0_io ), .d_i ( soc_spih_sd_o[0]  ), .oe_i ( soc_spih_sd_en_o[0]  ), .d_o ( soc_spih_sd_i[0] ) );
   mc_pad_io     pad_spih_sd_1  ( .pad_io ( spih_sd_1_io ), .d_i ( soc_spih_sd_o[1]  ), .oe_i ( soc_spih_sd_en_o[1]  ), .d_o ( soc_spih_sd_i[1] ) );
   mc_pad_io     pad_spih_sd_2  ( .pad_io ( spih_sd_2_io ), .d_i ( soc_spih_sd_o[2]  ), .oe_i ( soc_spih_sd_en_o[2]  ), .d_o ( soc_spih_sd_i[2] ) );
@@ -158,7 +164,7 @@ module iguana_chip import iguana_pkg::*; import cheshire_pkg::*; (
   logic [GpioNumWired-1:0]  soc_gpio_o;
   logic [GpioNumWired-1:0]  soc_gpio_en_o;
 
-  mc_pad_io_pd  pad_usb_clk ( .pad_io ( usb_clk_i  ), .d_o ( soc_usb_clk_i  ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) );
+  mc_pad_io     pad_usb_clk ( .pad_io ( usb_clk_i  ), .d_o ( soc_usb_clk_i  ), .d_i ( 1'b0 ), .oe_i ( 1'b0 ) ); // board pull-down
 
   mc_pad_io     pad_gpio_0  ( .pad_io ( gpio_0_io  ), .d_i ( soc_gpio_o[0]  ), .d_o ( soc_gpio_i[0]  ), .oe_i ( soc_gpio_en_o[0]  ) );
   mc_pad_io     pad_gpio_1  ( .pad_io ( gpio_1_io  ), .d_i ( soc_gpio_o[1]  ), .d_o ( soc_gpio_i[1]  ), .oe_i ( soc_gpio_en_o[1]  ) );
@@ -375,5 +381,7 @@ module iguana_chip import iguana_pkg::*; import cheshire_pkg::*; (
   mc_pad_gndco pad_gndco_21();
   mc_pad_gndco pad_gndco_22();
   mc_pad_gndco pad_gndco_23();
+
+  // verilog_lint: waive-stop line-length
 
 endmodule

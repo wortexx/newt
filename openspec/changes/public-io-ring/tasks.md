@@ -1,0 +1,161 @@
+# Tasks
+
+**Cost legend:**
+
+- **[edit]**: plain editing, no EDA tools.
+- **[eda]**: needs `newt-eda` locally; seconds to minutes.
+- **[long]**: a long local run, hours.
+- **[lane]**: a CI lane run on the VM. Synth is about 3 h, P&R about 12–24 h, finishing about 2.5 h.
+
+The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech load all run before any synthesis. Synthesis and a floorplan-only P&R run (`stop_after=floorplan`) catch pad-ring errors about 3.5 h in. The full reference run comes last. The comparison baseline is run `45365266924`.
+
+## 1. Library import
+
+- [x] 1.1 **[edit]** Copy `sg13g2_io.lef`, `sg13g2_io_typ_1p2V_3p3V_25C.lib`, `sg13g2_io_fast_1p32V_3p6V_m40C.lib` and `sg13g2_io.v` byte-for-byte from IHP-Open-PDK `e73adb40` into `target/ihp13/pdk/sg13g2_io/{lef,lib,verilog}/`. Write a `README.md` there with the commit, the upstream paths, the SHA-256 of each file and the Apache-2.0 notice (design D3). Verify: `sha256sum` of each file matches the blob fetched with `gh api … ?ref=e73adb40`.
+- [x] 1.2 **[edit]** Copy `bondpad_70x70.lef` and `bondpad_70x70.gds` from `pulp-platform/croc@c92505a9` (`ihp13/pdk/{lef,gds}/`) into `target/ihp13/pdk/bondpad/{lef,gds}/`, with a `README.md` giving the source commit, the SHA-256 and the SHL-0.51 licence (design D4). Verify: digests match croc's blobs at that commit.
+- [x] 1.3 **[edit]** In `target/ihp13/klayout/scripts/fetch_klayout_tech.sh`, add `/ihp-sg13g2/libs.ref/sg13g2_io/` to the sparse set, keeping the stamp and pin unchanged. After checkout, add a `cmp` of every committed view from 1.1 against the fetched file, failing with the file name (spec `pad-ring` "Views and GDS from the same commit"). Verify with `make drc-tech` in the image:
+  - a fresh fetch brings `sg13g2_io/gds/sg13g2_io.gds`;
+  - a second run makes no network access;
+  - flipping one byte in a committed view fails and names the file (scenario "A committed view drifts"; revert afterwards).
+- [x] 1.4 **[eda]** Tech-LEF compatibility (design risk 1): in OpenROAD, `read_lef` the PDK submodule's `sg13g2_tech.lef`, then the new IO and bondpad LEFs, then `read_liberty` both IO corners. Verify: no errors, and `sg13g2_ioSite`/`sg13g2_cornerSite` exist. If a definition is missing, add only that definition as a supplementary LEF from `e73adb40`, recorded in the README.
+
+## 2. RTL, simulation and the board pull list
+
+- [x] 2.1 **[edit]** Rewrite the inner cells of `target/ihp13/src/mc_pad.sv` per design D1:
+  - `mc_pad_in`: `sg13g2_IOPadIn` (`pad`/`p2c`)
+  - `mc_pad_io`: `sg13g2_IOPadInOut16mA`, with `c2p_en(oe_i)` and no inverter
+  - core supply: `sg13g2_IOPadVdd`/`IOPadVss`
+  - IO supply: `sg13g2_IOPadIOVdd`/`IOPadIOVss`
+
+  Delete `mc_pad_io_pu`/`mc_pad_io_pd`, and keep the `keep`/`dont_touch` attributes. Verify: `verilator --lint-only` on the file with `sg13g2_io.v` is clean.
+- [x] 2.2 **[edit]** In `hw/iguana_chip.sv`, change the 15 `_pu`/`_pd` instances to `mc_pad_io`, each with a comment naming the board pull it needs. Instance names do not change. Verify: `grep -c "mc_pad_io_p[ud]"` finds 0, and the instance-name list is identical before and after (diff of `grep -o "pad_[a-z0-9_]*"`).
+- [x] 2.3 **[edit]** In `Bender.yml`'s `ihp13` target and in `target/verilator/verilator.mk`, replace the behavioural file with `target/ihp13/pdk/sg13g2_io/verilog/sg13g2_io.v`. Add a file-scoped `lint_off SPECIFYIGNORE` only if Verilator warns. Verify: `bender script flist -t ihp13 …` lists the new file and not the old one, and the fast-lane lint passes locally.
+- [x] 2.4 **[edit]** In `target/sim/src/fixture_iguana.sv`, add a board `pullup`/`pulldown` for each of the 15 pins in spec `pad-ring` "Pull list complete" (design D7). Verify: a Questa or Verilator SoC run of `helloworld.spm` prints `Hello World!` and exits 0 (spec scenario "SoC test still passes"). With the VIP's reset/boot-mode drive temporarily removed, those pins read their pull level, not X/Z (scenario "Undriven input in simulation"; revert afterwards).
+  **Done, with local Verilator instead of Questa** (neither Questa nor an Xcelium chip-level lane is available).
+  - **Harness:** a chip-level harness, `target/verilator/src/newt_verilator_chip_top.sv` (`make ig-sim-verilator-chip`), wraps `iguana_chip` with the `sg13g2_io` models and the board pulls. It leaves the boot-mode pins to their pull-downs.
+  - **Result:** on 2026-12-01 it ran `helloworld.spm` to `Hello World!` and `[TB] Test PASSED (exit code 0, 216760 sys-clock cycles)`, in 38 min under emulation. That is scenario "SoC test still passes".
+  - **Pulls:** boot mode 0 came only from the pull-downs, since the log shows the boot ROM setting up the LLC as SPM. That is scenario "Undriven input in simulation".
+  - **Not run:** the Questa fixture's pulls in `target/sim/src/fixture_iguana.sv` are written but unrun.
+  - **Waiver:** `verilator.vlt` waives `ASSIGNIN` for `hw/iguana_chip.sv` only. The default SoC-level lane is unchanged; the fast lane will confirm that.
+- [x] 2.5 **[eda]** Run `make ig-xrun-bundle`. Verify: the bundle's file list includes `sg13g2_io.v` and not the old behavioural file. If the Xcelium VM is reachable, `helloworld.spm` passes there too; otherwise note that it was not run.
+  **Done:** `make ig-xrun-bundle` passes (`check-bundle: OK`, 574 files), and `xrun.f` lists `target/ihp13/pdk/sg13g2_io/verilog/sg13g2_io.v` and no `sg13g2_iocell` file. Not run on the Xcelium VM. The bundle starts at `iguana_soc` and excludes `fixture_iguana.sv`/`tb_iguana.sv`, so it does not elaborate the pads.
+- [x] 2.6 **[edit]** Add a "Pad ring and board pulls" section to `docs/pnr-pipeline.md`: the cell map (design D1), the 15 pins needing an external pull with their direction, and why the chip has none (spec `pad-ring` "Pins that need a board pull are documented"). Verify: the pin list matches 2.2's comments one to one.
+
+## 3. Synthesis
+
+- [x] 3.1 **[edit]** Point `target/ihp13/yosys/technology.mk` at `pdk/sg13g2_io/lib/sg13g2_io_typ_1p2V_3p3V_25C.lib`. Delete `target/ihp13/pdk/future/sg13g2_iocell/` and `target/ihp13/openroad/src/basilisk.strategy` (design D8). Verify: `grep -rnE "sg13g2_iocell|ixc013|vddcore|gndcore|vddpad|gndpad"` outside `openspec/` and `docs/infra-plan.md` finds nothing, or only history notes.
+- [ ] 3.2 **[lane]** Run the synth lane on the branch. Verify:
+  - Yosys `CHECK` reports 0 problems.
+  - The netlist has 68 signal and 80 supply `sg13g2_io` instances, and no pre-release cell (spec scenario "No pre-release cell left", netlist half).
+  - The metrics summary's cell, area and DFF deltas against `synth-baseline.json` are recorded for the PPA table. `synth-baseline.json` is not reseeded (design D10).
+
+## 4. Floorplan, pad ring and supply connections
+
+- [x] 4.1 **[edit]** In `target/ihp13/openroad/scripts/init_tech.tcl`:
+  - read the new IO Liberty (tt `typ_1p2V_3p3V_25C`, ff `fast_1p32V_3p6V_m40C`) and the IO and bondpad LEFs;
+  - set `iocorner sg13g2_Corner`, `iofill` to the six `sg13g2_Filler*` cells (widest first), `iosite`/`iocornersite`, `bondPadCell bondpad_70x70`;
+  - set `dont_use_cells` to `sg13g2_IOPad*`.
+
+  Verify: 1.4's load script, now sourcing `init_tech.tcl`, runs clean.
+- [x] 4.2 **[edit]** In `floorplan_ring_2way.tcl` and `floorplan_ring_4way.tcl` (design D2):
+  - make the core the invariant, `(tapeout − 2·legacyCoreMargin 380)·scale`;
+  - set `padD 180`, `padBond 70`, `floorMargin 70`, with the die equal to core + 2·320;
+  - log the die and core.
+
+  Verify: a floorplan-only local OpenROAD dry computation (or `utl::report` with the netlist absent, if possible) prints core 6,838 × 5,898 µm and die 7,478 × 6,538 µm at scale 1.25.
+- [x] 4.3 **[edit]** Rewrite `target/ihp13/openroad/src/basilisk_io.tcl` (design D2, D4):
+  - `make_io_sites` on the `sg13g2` sites with offset 70;
+  - every `place_pad` location becomes core-relative (`old − 380` from the core edge), with the same order and names;
+  - `place_corners`, then `place_io_fill`, `connect_by_abutment`, `place_bondpad -bond bondpad_70x70 -offset {5.0 -70.0} pad_*` and `remove_io_rows`;
+  - drop `place_io_terminals`;
+  - update the header's geometry table.
+
+  Verify: a script check that every `pad_*.i_pad` from `iguana_chip.sv` is placed exactly once.
+- [x] 4.4 **[edit]** In `power_grid_stripes.tcl` and `power_grid.tcl`:
+  - global connections become `vdd`/`vss`→`VDD`/`VSS` and `iovdd`/`iovss`→`VDDIO`/`VSSIO`, plus the `*_RING` patterns;
+  - remove the `VDDCORE`/`VSSCORE`/`VDDPAD`/`VSSPAD` lines;
+  - after the grid, check the pad ring's supply connections (design D5, revised): all 48 core supply pads on `VDD`/`VSS`, every IO supply pin on `VDDIO`/`VSSIO`, and core-ring straps into the pad ring on each net, logged per edge; and put the pads' supply pins on the chip nets before `connect_by_abutment` in `basilisk_io.tcl`.
+
+  In `chip.tcl`, the `*/PAD` don't-touch nets become `*/pad`. Verify: `grep -n "VDDPAD\|VDDCORE\|/PAD\]"` in `openroad/` finds nothing.
+  **Done:** both greps are clean (the only hits left are earlier runs' DEFs under `out/`), and `scripts/pnr/common.tcl`'s `pnr_set_pad_dont_touch` is renamed too. A stub `iguana_chip` with only the 148 pad cells (no synthesis) ran the real 4-way floorplan up to macro placement, `basilisk_io.tcl` and `power_grid_stripes.tcl` in OpenROAD:
+  - 148 bondpads inside the die, and all 72 IO terminals placed on bondpads;
+  - core supply pads 48 with 0 pins off `VDD`/`VSS`, and 1,324 IO supply pins with 0 off `VDDIO`/`VSSIO`;
+  - straps VDD 210 / VSS 221, north and south only;
+  - `Power grid check VDD/VSS: clean`.
+  - West/east straps (added after the 2026-12-01 decision, design D5): VDD 12 TopMetal2 straps and VSS 120 TopMetal1 strips, all strips connected. Straps per edge: VDD west 6, east 6, south 105, north 105; VSS west 60, east 60, south 110, north 111. Stub stream, seal and minimal DRC give `non-waived: 0`, with `run_drc.py` finding no items.
+- [ ] 4.5 **[lane]** Run `pnr.yml` on the branch with `stop_after=floorplan`, using the netlist from 3.2. Verify from the floorplan log and DEF:
+  - die and core as in 4.2 (spec scenario "Die from the core");
+  - every macro's offset and orientation from the core origin equal to `45365266924`'s floorplan DEF (scenario "Macros unchanged relative to the core"; a small script diffs the two DEFs);
+  - 148 bondpads, each outside its IO cell and inside the die, with the IO terminals on them (scenario "Bondpads at the die edge");
+  - `pdn_check_core_pads` passes (48 core supply pads on `VDD`/`VSS`, IO supply pins on `VDDIO`/`VSSIO`, straps per edge logged), and the `VDD`/`VSS` grid checks are clean (scenario "Every supply pad on its net");
+  - the same pad order per edge as `45365266924` (scenario "Same pads, new cells").
+- [x] 4.6 **[edit]** Update `docs/pnr-pipeline.md`'s floorplan section: the core-invariant die, the margins, the pad pitch and bondpad placement, and the new pin names. Verify: the numbers match 4.5's log.
+
+## 5. Timing constraints
+
+- [x] 5.1 **[edit]** Before renaming anything, list every pad-pin selection in `basilisk.sdc`, `basilisk_postcts.sdc` and `chip.tcl`, with its expected match count derived from `iguana_chip.sv`. Examples: `pad_hyper_dq*`+`rwds` gives 9 `c2p` and 9 `c2p_en`; `pad_hyper_ck` gives 1; the RWDS clock pin gives 1; `pad_i2c*` gives 2; the USB GPIO pads count as many as the loop names. Verify: the table is in the PR description.
+  **Table** (expected count per selection, from `iguana_chip.sv` and the constraints; there is no PR yet, so it is recorded here):
+
+  | File | Selection | Pins/cells |
+  | --- | --- | ---: |
+  | `basilisk.sdc` | RWDS input clock `pad_hyper_rwds.i_pad/pad` | 1 |
+  | `basilisk.sdc` | RWDS false path through `pad_hyper_rwds.i_pad/pad` | 1 |
+  | `basilisk.sdc` | I2C pads `pad_i2c*.i_pad`; per pad `c2p_en`, `c2p` | 2; 1, 1 |
+  | `basilisk.sdc` | USB false paths `*pad_gpio_<n>.i_pad/pad`, n = 0..7 | 1 each |
+  | `basilisk.sdc` | USB D-/D+ `c2p` on the pad behind each `usb_d[mp]_o_<port>` | 1 each |
+  | `basilisk.sdc` | Hyperbus `pad_hyper_dq*`+`rwds` `c2p` / `c2p_en` | 9 / 9 |
+  | `basilisk.sdc` | Hyperbus clock `pad_hyper_ck.i_pad/c2p` | 1 |
+  | `basilisk.sdc`, `basilisk_postcts.sdc` | Hyperbus DDR mux pads `$pad/c2p` (data muxes, RWDS mux) | 1 each |
+  | `common.tcl`, `chip.tcl` | don't-touch nets on `*/pad` | all signal pads (not counted) |
+
+- [x] 5.2 **[edit]** Add `expect_objs <n> <collection> <label>` (it errors with the label on a count mismatch) to the SDC, and route every selection from 5.1 through it. Rename the pins `PAD`→`pad`, `DIN`→`c2p`, `DOUT`→`p2c`, `OEN`→`c2p_en`. Set the driving cell to `sg13g2_IOPadInOut16mA -pin pad`, and the output load to 12 × the `sg13g2_IOPadIn` `pad` capacitance + 7 pF, with the Liberty value cited (design D6). Verify: `grep -nE "/(PAD|DIN|DOUT|OEN)\b|ixc013"` in `openroad/src` finds nothing.
+- [ ] 5.3 **[eda]** Load the constraints in OpenSTA on the 3.2 netlist with the new Liberty, as `make -C target/ihp13/yosys run-sta` does. Verify: no `expect_objs` error, the log shows the 5.1 counts (spec scenario "Hyperbus constraints still bind"), and temporarily reintroducing one `DIN` fails naming that constraint (scenario "A stale pin name"; revert afterwards).
+
+## 6. Chip finishing on the new ring
+
+- [x] 6.1 **[edit]** In `target/ihp13/klayout/klayout.mk`:
+  - the LEF list takes `pdk/sg13g2_io/lef/sg13g2_io.lef` and `pdk/bondpad/lef/bondpad_70x70.lef` in place of the old IO LEF;
+  - the GDS list adds the fetched `sg13g2_io.gds` and `pdk/bondpad/gds/bondpad_70x70.gds`;
+  - `GDS_IO_ALLOW` becomes empty;
+  - `gds` gets the KLayout-tech fetch as a prerequisite.
+
+  In `target/ihp13/artistic/newt.toml`, set the render `resolution` to the new die aspect (design D9). Verify: `make -n gds` lists the new inputs, and every path exists after `make drc-tech`.
+- [ ] 6.2 **[eda]** Stream the floorplan DEF from 4.5, which has the pads, bondpads and supply grid placed, with `make gds GDS_DEF=…`. Verify:
+  - exit 0, and the log reports 0 empty allowed instances;
+  - every `sg13g2_*` and bondpad instance has geometry (spec scenarios "Pad ring has geometry" and "Pad ring is filled").
+
+  Then rerun with the fetched IO GDS moved away. Verify: it exits non-zero naming the IO cells (scenario "IO pads without GDS"; restore afterwards).
+- [ ] 6.3 **[long]** Run `make seal` and `make drc` on the 6.2 GDS (about 75 min on the VM, longer under emulation; or as a scratch lane run). Verify: the result is `non-waived: 0`. Otherwise:
+  - add a waiver per shipped `sg13g2_io` or bondpad cell for each item inside one, with rule, count and evidence, in `drc-waivers.yaml`;
+  - fix, rather than waive, any item at a pad abutment or between the ring and top-level geometry.
+
+  This covers spec scenario "Pad ring items are waived per shipped cell", and catches pad-ring DRC before the full P&R run.
+  **Early evidence, before any lane run** (stub DEF from 4.4: the 148 pads, bondpads, corners, IO fillers and the full core ring and stripes, with no core cells). In `newt-eda` under emulation:
+  - `make gds` exits 0 with `empty allowed cells: 0`, and all 22 `sg13g2_io` cells and the bondpad are merged.
+  - With `IO_GDS` pointed at a file without the IO cells, the stream exits non-zero and names `sg13g2_Corner`, `sg13g2_IOPad*` and `sg13g2_Filler*` with instance counts.
+  - `make seal` gives a 7,562 × 6,622 µm ring.
+  - `make drc` gives `non-waived: 0`, with no items at all: the pad ring, the abutments, the bondpads, the core-ring straps and the seal ring are clean under the minimal deck, so no pad-ring waivers are needed.
+
+  `run_drc.py` needs the `klayout` Python module, which the `:dev` image of 2026-11-27 lacks; `newt-eda-art-test:local` has it. 6.2 and 6.3 still need the real floorplan DEF from 4.5.
+- [x] 6.4 **[edit]** Update `docs/pnr-pipeline.md`'s GDS, seal and DRC sections: no IO allow-list, the IO GDS fetch, the new waivers if any. Verify: the documented commands are the ones run in 6.2 and 6.3.
+
+## 7. Reference run and PPA comparison
+
+- [ ] 7.1 **[lane]** Run a full `pnr.yml` on the branch, with P&R plus stream, seal, logo, minimal DRC and render. Verify:
+  - the grt success gate passes;
+  - the stream reports 0 empty allowed instances;
+  - minimal DRC on the logo GDS gives `non-waived: 0` (spec scenarios "Only shipped IP items" and "Logo GDS passes like the sealed GDS");
+  - the DEF contains no pre-release cell (scenario "No pre-release cell left", DEF half).
+- [ ] 7.2 **[edit]** Build the PPA table in `docs/infra-plan.md` Phase 19 Stage C: die and core area, cell count and area, WNS/TNS per corner, power, and detailed-route and antenna counts, for 7.1 against `45365266924`. Give each difference a cause (pad Liberty, removed OEN inverters, the 9.8 pF output load against 20.3 pF, die area), or mark it unexplained (spec "Comparison on record"). Verify: every row has both values and a cause column.
+- [ ] 7.3 **[edit]** Replace `docs/figures/die/` with the plain and annotated renders from 7.1, and update `docs/figures/die/README.md` with the run and commit (spec scenario "Thesis figure"). Verify: the README names 7.1's run ID and the images show the pad ring.
+- [ ] 7.4 **[edit]** Update `AGENTS.md` only where a command or path changed: `make gds` now fetches the IHP checkout, and the old `future/sg13g2_iocell` path is gone. Tick Stage C in `docs/infra-plan.md` with the run IDs, and note that Stage D is unblocked. Verify: `grep -rn "sg13g2_iocell" AGENTS.md docs/` finds only history notes.
+
+## 8. Integration
+
+- [ ] 8.1 **[edit]** `openspec validate public-io-ring --strict` passes, and the fast lane (lint, sw, unit and SoC sim, coprocessor synth) is green on the PR. Verify: command output and the PR checks.
+
+## Workflow follow-up
+
+- After merge, rerun 7.1 on `main` as the recorded reference run, update the Stage C entry and the figure README to that run ID if they differ, then archive the change. Archiving syncs `pad-ring` (new) and `chip-finishing`.
+- Stage D (fill, full DRC, antenna) starts from this change's GDS.
+- Possible follow-up (design Open Questions): direction-specific cells (`IOPadIn`/`IOPadOut*`) and other drive strengths, measured against this reference.

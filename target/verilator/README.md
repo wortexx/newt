@@ -24,8 +24,17 @@ C++ driver shifting JTAG data MSB-first; the DTM expects LSB-first. See
 - **No hyperbus/DRAM.** Anything that needs external memory (boot modes
   other than SPM, `PRELMODE=1`) is out of scope for this lane and rejected
   at startup with a clear error rather than hanging.
-- **No pads.** JTAG/UART/etc. are driven as plain digital signals, not
-  through `iguana_chip`'s I/O cells.
+- **No pads** in the default build. JTAG/UART/etc. are driven as plain digital
+  signals, not through `iguana_chip`'s I/O cells.
+- **Chip-level variant:** `make ig-sim-verilator-chip [BINARY=...]` builds the
+  same run on the padded `iguana_chip` instead (harness
+  `src/newt_verilator_chip_top.sv`, change `public-io-ring`). It uses IHP's
+  `sg13g2_io` pad models, with the board's pull-ups and pull-downs on the pins
+  that need them, and boots from the pulled-down boot-mode pins. Still
+  `NO_HYPERBUS`: the Hyperbus pads see `iguana_soc`'s tie-offs. It builds into
+  `obj_dir_newt_verilator_chip_top/`, about 38 min under amd64 emulation on an
+  M3 Max. `verilator.vlt` waives `ASSIGNIN` for `iguana_chip.sv` only (its pad
+  pins are `input`, wired to the pads' `inout`).
 - Questa (`make ig-sim-rtl` and friends) is untouched and remains the
   waveform-debug target, including the hyperram-backed full-chip fixture
   this lane doesn't cover.
