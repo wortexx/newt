@@ -18,7 +18,8 @@
 
 - [x] 2.1 **[edit]** In `.github/workflows/pnr.yml`: the `stop_after` input description, the run-step comment, and a "Stopped early" line in the stage-status summary when the status log's `stop-after` row names a stage before `grt`. Verify: the YAML parses (`actionlint` is not installed here), and the summary snippet, run against sample status logs, prints the line for a `floorplan` stop and for a restored `pre_place` stop, and prints nothing for a `grt` or `drt` stop.
 - [x] 2.2 **[edit]** Update `PNR_STOP_AFTER`'s description in `docs/pnr-pipeline.md`. Check that `scripts/sha3_ppa.py` still labels a `stop-after` run (it reads the row, not the exit code).
-- [ ] 2.3 **[lane]** The next floorplan-only dispatch (`public-io-ring`'s next VM run) ends green with the "Stopped early" line. Verify on that run.
+- [x] 2.3 **[lane]** The next floorplan-only dispatch (`public-io-ring`'s next VM run) ends green with the "Stopped early" line. Verify on that run.
+  Run 46930588593 (`stop_after=floorplan`, 2026-12-02): conclusion `success`, status log `floorplan ok` then `floorplan stop-after`, and the job log has the `stopped after 'floorplan' … not a full-flow result` notice.
 
 ## 3. Validate
 

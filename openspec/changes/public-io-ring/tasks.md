@@ -119,6 +119,7 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
   - The run shows red only because `run_pnr.sh` exits 1 whenever the gate stage (`grt`) is never reached, which includes every `stop_after` before it. The status log has `floorplan ok`, `floorplan stop-after`.
   - `Same-net TopMetal1 gaps filled: 35706` (12 before): the gaps between neighbouring `TopVia2EWNS` TopMetal1 enclosures in the new north/south via arrays. They are same-net and harmless.
     Since fixed (2026-12-02): `pdn_via_array` adds one TopMetal1 box over each new array's cut enclosures. Stub rerun: fills 35,694 → 0, straps and grid checks unchanged; the real floorplan should be back to 12.
+    Run 46930588593 (2026-12-02, `stop_after=floorplan`, green under `pass-deliberate-early-stops`): `Same-net TopMetal1 gaps filled: 12`; straps, repair removal (10 straps, 1,404 shapes) and grid checks as in 46838158408. Its `Core ring straps into the pad ring` line read VDD 6/6/68/68 and VSS 60/60/74/74 because the count took each rail-end TopMetal1 box for a strap. `pdn_pad_ring_straps` now counts only wires crossing the pad band's inner edge; stub rerun back to 6/6/37/37 and 60/60/37/37.
 - [x] 4.6 **[edit]** Update `docs/pnr-pipeline.md`'s floorplan section: the core-invariant die, the margins, the pad pitch and bondpad placement, and the new pin names. Verify: the numbers match 4.5's log.
 
 ## 5. Timing constraints

@@ -374,8 +374,10 @@ proc pdn_pad_ring_straps { net } {
     set dbnet [$block findNet $net]
     if { $dbnet eq "NULL" } { error "pad ring check: net $net not found" }
 
-    # A strap into the pad ring: a wire of the net that reaches past the inner
-    # edge of the IO cells, i.e. into the outermost padMargin of the die.
+    # A strap into the pad ring: a wire of the net that crosses the inner
+    # edge of the IO cells, i.e. reaches from outside the outermost padMargin
+    # of the die into it. A wire wholly inside that band (the TopMetal1 box
+    # over a strap's via array on a pad rail) is not a strap of its own.
     global padMargin
     set die  [$block getDieArea]
     set band [expr {round($padMargin * [[[ord::get_db] getTech] getDbUnitsPerMicron])}]
@@ -384,13 +386,13 @@ proc pdn_pad_ring_straps { net } {
         foreach w [$swire getWires] {
             if { [$w isVia] } { continue }
             if { [$w xMin] < [$die xMin] + $band } {
-                dict incr count W
+                if { [$w xMax] > [$die xMin] + $band } { dict incr count W }
             } elseif { [$w xMax] > [$die xMax] - $band } {
-                dict incr count E
+                if { [$w xMin] < [$die xMax] - $band } { dict incr count E }
             } elseif { [$w yMin] < [$die yMin] + $band } {
-                dict incr count S
+                if { [$w yMax] > [$die yMin] + $band } { dict incr count S }
             } elseif { [$w yMax] > [$die yMax] - $band } {
-                dict incr count N
+                if { [$w yMin] < [$die yMax] - $band } { dict incr count N }
             }
         }
     }
