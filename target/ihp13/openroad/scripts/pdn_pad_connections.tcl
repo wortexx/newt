@@ -147,6 +147,24 @@ proc pdn_via_array { swire net ox0 oy0 ox1 oy1 shapes } {
             if { !$clear } { continue }
             odb::dbSBox_create $swire $via $vx $vy STRIPE
             incr own
+            set px0 [expr {$own == 1 ? $vx : min($px0, $vx)}]
+            set px1 [expr {$own == 1 ? $vx : max($px1, $vx)}]
+            set py0 [expr {$own == 1 ? $vy : min($py0, $vy)}]
+            set py1 [expr {$own == 1 ? $vy : max($py1, $vy)}]
+        }
+    }
+    # One TopMetal1 box over the new cuts' TopMetal1 enclosures. They sit on
+    # same-net TopMetal1 (the ring or the pad rail) but are 1.96 um apart, and
+    # pdn_fill_same_net_gaps would otherwise fill every sub-1.64 um gap
+    # between neighbours; the box leaves it only the real notches to find.
+    if { $own > 0 } {
+        set tm1 [$tech findLayer TopMetal1]
+        foreach vb [$via getBoxes] {
+            set vl [$vb getTechLayer]
+            if { $vl eq "NULL" || [$vl getName] ne "TopMetal1" } { continue }
+            set dir [expr {$px1 - $px0 >= $py1 - $py0 ? $odb::dbSBox_HORIZONTAL : $odb::dbSBox_VERTICAL}]
+            odb::dbSBox_create $swire $tm1 [expr {$px0 + [$vb xMin]}] [expr {$py0 + [$vb yMin]}] \
+                [expr {$px1 + [$vb xMax]}] [expr {$py1 + [$vb yMax]}] STRIPE $dir
         }
     }
     return [list $own $existing]

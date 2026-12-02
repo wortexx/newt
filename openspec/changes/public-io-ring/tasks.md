@@ -49,6 +49,11 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
   - The netlist has 68 signal and 80 supply `sg13g2_io` instances, and no pre-release cell (spec scenario "No pre-release cell left", netlist half).
   - The metrics summary's cell, area and DFF deltas against `synth-baseline.json` are recorded for the PPA table. `synth-baseline.json` is not reseeded (design D10).
 
+  **Partly done (run 46724299360, 2026-12-01).** Synthesis passed. `pnr.yml` does not upload the Yosys reports, so `CHECK` and the metrics summary still need the synth lane, or the reports from the VM cache. Cell types in the floorplan checkpoints against `45365266924`'s:
+  - 68 signal pads (7 `sg13g2_IOPadIn`, 61 `sg13g2_IOPadInOut16mA`) and 80 supply pads (16 `IOPadIOVdd`, 16 `IOPadIOVss`, 24 `IOPadVdd`, 24 `IOPadVss`), with no `ixc013*` cell left;
+  - flip-flops unchanged (94,128 `sg13g2_dfrbp_1`);
+  - other standard cells +1,965 (+0.22%), from ABC remapping.
+
 ## 4. Floorplan, pad ring and supply connections
 
 - [x] 4.1 **[edit]** In `target/ihp13/openroad/scripts/init_tech.tcl`:
@@ -83,7 +88,7 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
   - straps VDD 210 / VSS 221, north and south only;
   - `Power grid check VDD/VSS: clean`.
   - West/east straps (added after the 2026-12-01 decision, design D5): VDD 12 TopMetal2 straps and VSS 120 TopMetal1 strips, all strips connected. Straps per edge: VDD west 6, east 6, south 105, north 105; VSS west 60, east 60, south 110, north 111. Stub stream, seal and minimal DRC give `non-waived: 0`, with `run_drc.py` finding no items.
-- [ ] 4.5 **[lane]** Run `pnr.yml` on the branch with `stop_after=floorplan`, using the netlist from 3.2. Verify from the floorplan log and DEF:
+- [x] 4.5 **[lane]** Run `pnr.yml` on the branch with `stop_after=floorplan`, using the netlist from 3.2. Verify from the floorplan log and DEF:
   - die and core as in 4.2 (spec scenario "Die from the core");
   - every macro's offset and orientation from the core origin equal to `45365266924`'s floorplan DEF (scenario "Macros unchanged relative to the core"; a small script diffs the two DEFs);
   - 148 bondpads, each outside its IO cell and inside the die, with the IO terminals on them (scenario "Bondpads at the die edge");
@@ -100,6 +105,20 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
     - 0 repair straps removed, grid checks clean;
     - all 49 + 49 core stripes reach the ring.
     - Stub stream, seal and minimal DRC: `non-waived: 0`, with no items.
+
+  **Done, run 46838158408 (2026-12-02, commit `9c8afb0`, synthesis from the VM cache):**
+  - Log: `Die: 7478.0 x 6538.0 um`, `Core: 320.16 321.3 7157.76 6214.32 um (14245 sites x 1559 rows …)`.
+  - `North/south pad straps: 74 pads, VDD 74 strips, VSS 74 strips`. West/east as on the stub.
+  - Core supply pads 48 with 0 off `VDD`/`VSS`, and 1,324 IO supply pins with 0 off `VDDIO`/`VSSIO`.
+  - Straps VDD 6/6/37/37 and VSS 60/60/37/37 (west/east/south/north).
+  - `PDN channel-repair straps removed: 10 (1404 shapes under them)`, the same as before the change. Both checks `ok (0 pre-existing)`, final checks `clean`.
+  - Diff of the `power_grid` checkpoint DEF against `45365266924`'s `floorplan` DEF:
+    - all 34 macros (SRAMs and delay lines) at the same offset and orientation from the core origin;
+    - 148 `bondpad_70x70`;
+    - 37 pads per edge, in the same order on every edge.
+  - The run shows red only because `run_pnr.sh` exits 1 whenever the gate stage (`grt`) is never reached, which includes every `stop_after` before it. The status log has `floorplan ok`, `floorplan stop-after`.
+  - `Same-net TopMetal1 gaps filled: 35706` (12 before): the gaps between neighbouring `TopVia2EWNS` TopMetal1 enclosures in the new north/south via arrays. They are same-net and harmless.
+    Since fixed (2026-12-02): `pdn_via_array` adds one TopMetal1 box over each new array's cut enclosures. Stub rerun: fills 35,694 → 0, straps and grid checks unchanged; the real floorplan should be back to 12.
 - [x] 4.6 **[edit]** Update `docs/pnr-pipeline.md`'s floorplan section: the core-invariant die, the margins, the pad pitch and bondpad placement, and the new pin names. Verify: the numbers match 4.5's log.
 
 ## 5. Timing constraints
@@ -131,12 +150,12 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
   - `gds` gets the KLayout-tech fetch as a prerequisite.
 
   In `target/ihp13/artistic/newt.toml`, set the render `resolution` to the new die aspect (design D9). Verify: `make -n gds` lists the new inputs, and every path exists after `make drc-tech`.
-- [ ] 6.2 **[eda]** Stream the floorplan DEF from 4.5, which has the pads, bondpads and supply grid placed, with `make gds GDS_DEF=…`. Verify:
+- [x] 6.2 **[eda]** Stream the floorplan DEF from 4.5, which has the pads, bondpads and supply grid placed, with `make gds GDS_DEF=…`. Verify:
   - exit 0, and the log reports 0 empty allowed instances;
   - every `sg13g2_*` and bondpad instance has geometry (spec scenarios "Pad ring has geometry" and "Pad ring is filled").
 
   Then rerun with the fetched IO GDS moved away. Verify: it exits non-zero naming the IO cells (scenario "IO pads without GDS"; restore afterwards).
-- [ ] 6.3 **[long]** Run `make seal` and `make drc` on the 6.2 GDS (about 75 min on the VM, longer under emulation; or as a scratch lane run). Verify: the result is `non-waived: 0`. Otherwise:
+- [x] 6.3 **[long]** Run `make seal` and `make drc` on the 6.2 GDS (about 75 min on the VM, longer under emulation; or as a scratch lane run). Verify: the result is `non-waived: 0`. Otherwise:
   - add a waiver per shipped `sg13g2_io` or bondpad cell for each item inside one, with rule, count and evidence, in `drc-waivers.yaml`;
   - fix, rather than waive, any item at a pad abutment or between the ring and top-level geometry.
 
@@ -148,6 +167,10 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
   - `make drc` gives `non-waived: 0`, with no items at all: the pad ring, the abutments, the bondpads, the core-ring straps and the seal ring are clean under the minimal deck, so no pad-ring waivers are needed.
 
   `run_drc.py` needs the `klayout` Python module, which the `:dev` image of 2026-11-27 lacks; `newt-eda-art-test:local` has it. 6.2 and 6.3 still need the real floorplan DEF from 4.5.
+  **Real floorplan DEF** (run 46838158408's `basilisk.power_grid.def`, streamed locally in `newt-eda-art-test:local`; KLayout leaves the ~875k unplaced standard cells out, so this checks the pad ring, bondpads, macros and supply grid):
+  - `make gds` exits 0, `empty allowed cells: 0, instances: 0`; all 22 `sg13g2_io` cells and the bondpad are merged, and no instance is left without geometry.
+  - `make seal` gives the 7,562 × 6,622 µm ring.
+  - `make drc` (85 min under emulation) gives `non-waived: 0`. The only items are the existing `delay_line_D4_O1_6P000` waivers (Pas.b 2429, Pas.a 611, forbidden.pemwind 62, M2.a 2); none in a pad, a bondpad, an abutment or the core-ring straps, so no new waivers.
 - [x] 6.4 **[edit]** Update `docs/pnr-pipeline.md`'s GDS, seal and DRC sections: no IO allow-list, the IO GDS fetch, the new waivers if any. Verify: the documented commands are the ones run in 6.2 and 6.3.
 
 ## 7. Reference run and PPA comparison
