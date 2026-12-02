@@ -66,8 +66,13 @@ behaves exactly like a scheduled run:
 - `stop_after` — a stage name (see the stage table below) after which the
   driver stops rather than continuing through `final`. Feeds
   `PNR_STOP_AFTER`. Does not change the gate (`PNR_GATE`, fixed at `grt`
-  and not exposed as an input): a dispatch that stops before the gate
-  still exits non-zero.
+  and not exposed as an input). A dispatch that stops before the gate
+  exits 0 if every stage so far passed or was restored. Its last row in
+  `pnr_status.log` reads `stop-after` (`stop-after from-checkpoint` when
+  only restored checkpoints were needed), the job log has a `::notice::`,
+  and the stage-status summary says **Stopped early**: the gate was not
+  reached, so the run is not a full-flow result. A stage failure before
+  the gate still exits non-zero (change `pass-deliberate-early-stops`).
 - `gpl_density` — the global-placement starting target density for both
   `gpl` passes, e.g. `0.70`. Feeds `PNR_GPL_DENSITY`. Empty means
   `pnr_gpl_density`'s default in `scripts/pnr/common.tcl`, `0.50`

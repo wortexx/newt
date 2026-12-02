@@ -37,7 +37,7 @@ on:
         required: false
         default: ''
       stop_after:
-        description: 'Stage name after which the driver stops (empty = run through the full flow; does not change the grt success gate)'
+        description: 'Stage name after which the driver stops (empty = run through the full flow). A stop before grt passes only if every stage so far did, and the summary marks it as not a full-flow result'
         required: false
         default: ''
       gpl_density:
@@ -685,8 +685,10 @@ jobs:
         # had to (design D2). PNR_GATE is deliberately not exposed the same
         # way: it stays fixed at `grt`, so a dispatch can never redefine
         # what "success" means for a run whose artifacts and status log
-        # look like any other - a slice that stops before the gate still
-        # exits non-zero, which is the honest verdict.
+        # look like any other. A slice that stop_after ends before the gate
+        # exits 0 when every stage so far passed, but its status row reads
+        # `stop-after` and the stage-status summary says the gate was not
+        # reached (pass-deliberate-early-stops); a failure still exits 1.
         #
         # PNR_GPL_DENSITY / PNR_GPL_KEEP_RESIZE / PNR_DIE_SCALE: the
         # gpl_density, gpl_keep_resize and die_scale dispatch inputs, empty by
@@ -918,6 +920,15 @@ jobs:
             else
               echo "| (none) | no status log found | run_pnr.sh may not have started |"
             fi
+            # A deliberate stop before the gate exits 0 (run_pnr.sh,
+            # pass-deliberate-early-stops): say plainly that it is a slice.
+            # The stages listed are the ones before grt, the fixed gate.
+            stopped="$(awk '$2 == "stop-after" { print $1; exit }' "$STATUS_LOG" 2>/dev/null)"
+            case "$stopped" in
+              floorplan|pre_place|gpl|dpl|cts)
+                echo
+                echo "**Stopped early:** \`stop_after=$stopped\` ended the run after \`$stopped\`. The success gate (\`grt\`) was not reached, so a green run here means only that every stage through \`$stopped\` passed, not a full-flow result." ;;
+            esac
             # The router's own violation counts (drc-clean-pnr design D2):
             # run_pnr.sh's report_drt_outcome puts a `drt-violations` row
             # right under drt's own in the table above, and the per-iteration

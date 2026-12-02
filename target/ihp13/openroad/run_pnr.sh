@@ -48,9 +48,13 @@
 #                           without paying for the rest (design D1: "a human
 #                           can rerun exactly one stage"); combined with
 #                           restored checkpoints it makes targeted tests
-#                           cheap. Does not change the gate: a stop before
-#                           PNR_GATE still exits non-zero, since the gate
-#                           was never reached.
+#                           cheap. Does not change the gate stage. A stop
+#                           before PNR_GATE with every stage so far passed
+#                           or restored exits 0, with a `stop-after` status
+#                           row and a ::notice:: that the gate was not
+#                           reached (change pass-deliberate-early-stops);
+#                           a stage failure before the gate still exits
+#                           non-zero.
 #   PNR_GPL_DENSITY        Passed through to gpl.tcl: the global-placement
 #                           starting target density for both passes. Empty or
 #                           unset: pnr_gpl_density's default in
@@ -162,7 +166,9 @@
 # simply runs `ant` from `grt_repaired`.
 #
 # Exit status: 0 iff every stage up to and including PNR_GATE completed
-# (skipped-via-resume counts as completed). Non-zero otherwise. Stages
+# (skipped-via-resume counts as completed), or PNR_STOP_AFTER deliberately
+# ended the run before PNR_GATE with every stage so far completed (logged
+# as `stop-after`, with a ::notice::). Non-zero otherwise. Stages
 # after the gate (grt_repair/ant/drt/final by default) never affect this -
 # their outcome is only recorded in the status log.
 
@@ -515,6 +521,7 @@ report_ant_outcome() {
 }
 
 past_gate=0
+stopped_early=0
 overall_rc=0
 best_effort_broken=0
 
@@ -533,6 +540,8 @@ for stage in "${STAGES[@]}"; do
         [ "$stage" = "$GATE" ] && past_gate=1
         if stop_here "$stage"; then
             echo "PNR_STOP_AFTER=${STOP_AFTER} satisfied (from checkpoint) - not running the remaining stages."
+            log_status "$stage" stop-after "from-checkpoint"
+            stopped_early=1
             break
         fi
         continue
@@ -621,6 +630,7 @@ for stage in "${STAGES[@]}"; do
         if stop_here "$stage"; then
             echo "PNR_STOP_AFTER=${STOP_AFTER} completed - not running the remaining stages."
             log_status "$stage" stop-after ""
+            stopped_early=1
             break
         fi
     fi
@@ -632,10 +642,17 @@ if [ "${PNR_DRY_RUN:-0}" = "1" ]; then
 fi
 
 if [ "$past_gate" -ne 1 ]; then
-    # Gate stage never even ran (e.g. an earlier stage failed) - the flow
-    # never reached the gate at all, which is a failure regardless of
-    # overall_rc's current value.
-    overall_rc=1
+    if [ "$stopped_early" -eq 1 ] && [ "$overall_rc" -eq 0 ]; then
+        # PNR_STOP_AFTER deliberately ended the run before the gate and
+        # every stage so far passed or was restored: a pass, labelled as
+        # a slice, not a full-flow result (pass-deliberate-early-stops).
+        echo "::notice::stopped after '${STOP_AFTER}' (PNR_STOP_AFTER) with every stage so far passed; the gate stage '${GATE}' was not reached, so this is not a full-flow result."
+    else
+        # The gate stage never ran (an earlier stage failed): the flow
+        # never reached the gate, which is a failure regardless of
+        # overall_rc's current value.
+        overall_rc=1
+    fi
 fi
 
 echo "P&R driver finished. Gate stage: ${GATE}. Status log: ${STATUS_LOG}"
