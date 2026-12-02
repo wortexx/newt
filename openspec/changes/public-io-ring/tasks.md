@@ -89,6 +89,17 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
   - 148 bondpads, each outside its IO cell and inside the die, with the IO terminals on them (scenario "Bondpads at the die edge");
   - `pdn_check_core_pads` passes (48 core supply pads on `VDD`/`VSS`, IO supply pins on `VDDIO`/`VSSIO`, straps per edge logged), and the `VDD`/`VSS` grid checks are clean (scenario "Every supply pad on its net");
   - the same pad order per edge as `45365266924` (scenario "Same pads, new cells").
+
+  **First attempt, run 46724299360 (2026-12-01):**
+  - Synthesis passed.
+  - The floorplan stage failed after `pdngen`. With `-connect_to_pads`, `pdngen` trimmed 45 of 46 VDD core stripes short of the ring. The channel-repair removal then took them, and the 431 north/south pad straps, for repairs: 524 straps instead of 10. VDD lost 782 shapes (design D5, revised 2026-12-02).
+  - Fix: drop `-connect_to_pads`, add `pdn_strap_ns_pads`, and limit the repair rule to straps inside the core.
+  - Stub rerun with the removal on:
+    - 74 north/south pads with one VDD and one VSS strip each;
+    - straps per edge VDD 6/6/37/37 and VSS 60/60/37/37 (west/east/south/north);
+    - 0 repair straps removed, grid checks clean;
+    - all 49 + 49 core stripes reach the ring.
+    - Stub stream, seal and minimal DRC: `non-waived: 0`, with no items.
 - [x] 4.6 **[edit]** Update `docs/pnr-pipeline.md`'s floorplan section: the core-invariant die, the margins, the pad pitch and bondpad placement, and the new pin names. Verify: the numbers match 4.5's log.
 
 ## 5. Timing constraints

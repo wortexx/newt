@@ -247,9 +247,10 @@ add_pdn_ring -grid {core_grid} \
    -widths       "$pgcrWidth $pgcrWidth" \
    -spacings     "$pgcrSpacing $pgcrSpacing" \
    -core_offsets "$pgcrOffset $pgcrOffset" \
-   -add_connect                        \
-   -connect_to_pads                    \
-   -connect_to_pad_layers TopMetal2
+   -add_connect
+# No -connect_to_pads: its pad straps make pdngen trim the TopMetal2 stripes
+# short of the ring. pdn_strap_ns_pads/pdn_strap_side_pads draw the pad straps
+# after pdngen instead (scripts/pdn_pad_connections.tcl, change public-io-ring).
 
 # M1 Standardcell Rows (tracks)
 add_pdn_stripe -grid {core_grid} -layer {Metal1} -width {0.44} -offset {0} \
@@ -319,10 +320,12 @@ add_pdn_connect -grid {core_grid} -layers {TopMetal2 Metal1}
 
 pdngen -failed_via_report ${report_dir}/${proj_name}_pdngen.rpt -dont_add_pins
 
-# The pad ring: explicit straps for the west/east core supply pads, then check
+# The pad ring: straps from every north/south pad's rails and from the west/east
+# core supply pads to the core ring, then check
 # that the pad ring joined the supply nets and is strapped to the core ring
 # (scripts/pdn_pad_connections.tcl, change public-io-ring).
 source scripts/pdn_pad_connections.tcl
+pdn_strap_ns_pads
 pdn_strap_side_pads
 pdn_check_core_pads
 

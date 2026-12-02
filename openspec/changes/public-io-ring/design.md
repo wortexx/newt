@@ -125,6 +125,15 @@ It logs the straps per die edge. On the stub ring, `pdngen` straps only the nort
 
 Nothing else sits on those layers on the strap paths inside the `sg13g2_io` cells (checked on their GDS). The script also checks every strap against other nets' special wiring on its layer and fails the stage on an overlap; that check is what found the via pads. On the stub ring the straps are VDD 6 + 6 and VSS 60 + 60 strips on the west/east edges, beside `pdngen`'s north/south ones.
 
+**Revised after the first real floorplan (run `46724299360`, 2026-12-02): no `-connect_to_pads`; explicit north/south straps.** On the real netlist the floorplan stage failed after `pdngen`. With `-connect_to_pads`, `pdngen` trims the core grid's TopMetal2 stripes back into the core instead of extending them to the ring: 45 of 46 VDD stripes ended at y 324.13 µm, 2.8 µm inside the core, where run `45365266924`'s ran into the ring. That made them shorter than the core, so the channel-repair removal (`pdn_repair_straps.tcl`, which takes every vertical TopMetal2 strap shorter than the core) removed them too, together with the 431 north/south pad straps: 524 straps and 401,407 shapes, instead of 10 and 1,404. The after-check then found 782 unconnected VDD shapes, the east-edge SRAMs among them. The stub never showed it, because its runs kept the repair straps. Without `-connect_to_pads`, the same stub has all 49 + 49 stripes reaching the ring.
+
+So the ring drops `-connect_to_pads`, and `pdn_strap_ns_pads` draws the north/south straps the way `pdngen` drew them, from the rails rather than from the supply pads. It draws one TopMetal2 strap per net in every 80 µm north/south pad cell:
+
+- VDD over 3–36 µm of the cell, from the `vdd` rail (140–158 µm) to the outer VDD ring. On `sg13g2_IOPadVdd` it starts on that cell's TopMetal2 `vdd` pin instead.
+- VSS over 41–77 µm, from 162 µm on the `vss` rail (160–178 µm), across the VDD ring to the inner VSS ring.
+
+Each strap has a `TopVia2EWNS` array at both ends. It is split around other nets' TopMetal2 with 5 µm spacing: the core stripes that now run into the ring. TopMetal2 is free above 132.5 µm in every pad cell (`IOPadVdd`: above 156.5 µm), going by the LEF's pin and OBS shapes. The repair-strap rule also now ignores straps outside the core's y-range, so pad straps can never be taken for repairs again.
+
 ### D6 — Constraints follow the pins and must match
 
 The pin renames in `basilisk.sdc`, `basilisk_postcts.sdc` and `chip.tcl` are mechanical: `PAD`→`pad`, `DIN`→`c2p`, `DOUT`→`p2c`, `OEN`→`c2p_en`. OpenSTA only warns when a `get_pins` pattern matches nothing, and AGENTS.md calls out that silent non-matches go unnoticed in this flow. So every pad-pin selection goes through a small helper, `expect_objs <n> <collection> <label>`, that errors when the count differs. The expected counts are taken from the current constraints on the pre-release netlist before the edit: for example 9 `c2p` and 9 `c2p_en` Hyperbus outputs, 1 `c2p` for `pad_hyper_ck`, and 1 RWDS clock pin.

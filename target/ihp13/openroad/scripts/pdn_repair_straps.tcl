@@ -12,8 +12,10 @@
 # core with a full via stack to every Metal1 rail under it; the core stripes
 # span the core, so "shorter than the core" selects exactly the repairs.
 
-# {net box} for every TopMetal2 supply strap shorter than the core height
-# minus 1 um.
+# {net box} for every vertical TopMetal2 supply strap inside the core's y-range
+# that is shorter than the core height minus 1 um. The pad straps in the
+# north/south margins (pdn_pad_connections.tcl) are short too, but lie outside
+# the core (change public-io-ring).
 proc pdn_repair_straps {} {
     set block [ord::get_db_block]
     set core [$block getCoreArea]
@@ -24,6 +26,7 @@ proc pdn_repair_straps {} {
             foreach box [$swire getWires] {
                 if { [$box isVia] || [[$box getTechLayer] getName] ne "TopMetal2" } { continue }
                 set h [expr {[$box yMax] - [$box yMin]}]
+                if { [$box yMin] < [$core yMin] || [$box yMax] > [$core yMax] } { continue }
                 if { $h > [expr {[$box xMax] - [$box xMin]}] && $h < $limit } {
                     lappend straps [list $net $box]
                 }
