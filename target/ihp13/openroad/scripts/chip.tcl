@@ -71,7 +71,9 @@ report_image "${proj_name}.power" true
 set_wire_rc -clock -layer Metal4
 set_wire_rc -signal -layer Metal4
 # Dont touch IO pads as "remove_buffers" removes them otherwise
-set_dont_touch [get_nets -of_objects [get_pins */pad]]
+# IO cells' pad pins only: the bondpads' `pad` pins sit on the supply nets
+# too (see pnr_set_pad_dont_touch in scripts/pnr/common.tcl).
+set_dont_touch [get_nets -of_objects [get_pins -of_objects [get_cells -filter "ref_name =~ sg13g2_IOPad*"] -filter "name == pad"]]
 set clock_nets [get_nets -of_objects [get_pins -of_objects "*_reg" -filter "name == CLK"]]
 set_dont_touch $clock_nets
 set_dont_use $dont_use_cells

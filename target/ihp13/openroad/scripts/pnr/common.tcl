@@ -423,8 +423,14 @@ proc pnr_read_constraints {} {
 # exactly the subset chip.tcl would have had active at that point; see the
 # per-stage comments for which subset that is.
 # -----------------------------------------------------------------------
+# Only the IO cells' own `pad` pins: since public-io-ring every pad also
+# has a bondpad_70x70 with a `pad` pin, and on the supply pads that pin is
+# on VDD/VSS/VDDIO/VSSIO, so `*/pad` made the supply nets dont-touch and
+# repair_tie failed (ODB-0372, run 46948950059). The IO-cell pins give the
+# 68 signal-pad nets, the same set `*/pad` gave with the old pad library.
 proc pnr_set_pad_dont_touch {} {
-    set_dont_touch [get_nets -of_objects [get_pins */pad]]
+    set_dont_touch [get_nets -of_objects [get_pins -of_objects \
+        [get_cells -filter "ref_name =~ sg13g2_IOPad*"] -filter "name == pad"]]
 }
 
 proc pnr_set_clock_dont_touch {} {
