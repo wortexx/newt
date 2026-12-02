@@ -140,7 +140,11 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
   | `common.tcl`, `chip.tcl` | don't-touch nets on `*/pad` | all signal pads (not counted) |
 
 - [x] 5.2 **[edit]** Add `expect_objs <n> <collection> <label>` (it errors with the label on a count mismatch) to the SDC, and route every selection from 5.1 through it. Rename the pins `PAD`→`pad`, `DIN`→`c2p`, `DOUT`→`p2c`, `OEN`→`c2p_en`. Set the driving cell to `sg13g2_IOPadInOut16mA -pin pad`, and the output load to 12 × the `sg13g2_IOPadIn` `pad` capacitance + 7 pF, with the Liberty value cited (design D6). Verify: `grep -nE "/(PAD|DIN|DOUT|OEN)\b|ixc013"` in `openroad/src` finds nothing.
-- [ ] 5.3 **[eda]** Load the constraints in OpenSTA on the 3.2 netlist with the new Liberty, as `make -C target/ihp13/yosys run-sta` does. Verify: no `expect_objs` error, the log shows the 5.1 counts (spec scenario "Hyperbus constraints still bind"), and temporarily reintroducing one `DIN` fails naming that constraint (scenario "A stale pin name"; revert afterwards).
+- [x] 5.3 **[eda]** Load the constraints in OpenSTA on the 3.2 netlist with the new Liberty, as `make -C target/ihp13/yosys run-sta` does. Verify: no `expect_objs` error, the log shows the 5.1 counts (spec scenario "Hyperbus constraints still bind"), and temporarily reintroducing one `DIN` fails naming that constraint (scenario "A stale pin name"; revert afterwards).
+  **Done on the floorplan checkpoint instead of the bare netlist** (run 46838158408's `basilisk.power_grid`, loaded as `pre_place` does: `pnr_init_tech`, `load_checkpoint`, `read_sdc`). That is the stricter case, because the floorplan has added the bondpads. The first full run (46935464762) failed at `pre_place` with `'GPIO 0 pad pin' matched 2 pad pins/cells, expected 1`: the USB loop's `*pad_gpio_$pad.i_pad/pad` also matched the bondpad `IO_BOND_pad_gpio_0.i_pad`, whose pin is also `pad`. It is now anchored like every other pad selection (`pad_gpio_$pad.i_pad/pad`). The `*/pad` in `pnr_set_pad_dont_touch` matches the bondpads too, but they sit on the same port nets, so that is harmless.
+  - Fixed SDC: loads with 8 clocks and no `expect_objs` error. The log shows the 5.1 counts (Hyperbus DQ/RWDS `c2p` 9 and `c2p_en` 9, CK 1, I2C 1 each, USB D-/D+ 1 each).
+  - Old pattern: fails with the run's error.
+  - `pad_hyper_ck.i_pad/DIN` in place of `c2p`: fails with `'Hyperbus CK c2p' matched 0 pad pins/cells, expected 1`.
 
 ## 6. Chip finishing on the new ring
 

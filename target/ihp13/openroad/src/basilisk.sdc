@@ -311,7 +311,7 @@ set_output_delay -max -add_delay -clock clk_sys -reference_pin $GPIO_REFPIN [ ex
 puts "USB..."
 # the paths can go from GPIO to the pad and because its bidir back to the USB inputs -> false_path
 foreach pad [list 0 1 2 3 4 5 6 7] {
-    set gpio_pad [expect_objs 1 [get_pins *pad_gpio_$pad.i_pad/pad] "GPIO $pad pad pin"]
+    set gpio_pad [expect_objs 1 [get_pins pad_gpio_$pad.i_pad/pad] "GPIO $pad pad pin"]
     set_false_path -from clk_sys -through $gpio_pad -to clk_usb
     set_false_path -from clk_usb -through $gpio_pad -to clk_sys
     set_false_path -from [get_ports gpio_${pad}_io] -to clk_usb
