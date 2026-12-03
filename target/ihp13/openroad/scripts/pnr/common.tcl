@@ -433,6 +433,48 @@ proc pnr_set_pad_dont_touch {} {
         [get_cells -filter "ref_name =~ sg13g2_IOPad*"] -filter "name == pad"]]
 }
 
+# pnr_detach_bondpads / pnr_attach_bondpads: place_bondpad connects each
+# bondpad's `pad` pin to its IO cell's pad net, so every signal port net has
+# a second load that leads nowhere. CTS latency balancing takes the one on a
+# clock port net for a sink and tries to put delay buffers in front of it,
+# which fails on the dont-touch pad net (ODB-0372 on IO_BOND_pad_clk.i_pad,
+# run 46972497796) and would put a buffer between a port and its bondpad
+# anyway. cts.tcl detaches the signal bondpads for clock_tree_synthesis only
+# and attaches them again right after, so the trees are built as before the
+# bondpads existed. Supply bondpads are left alone. Returns {iterm net}
+# pairs; attach errors if a pair's pin is not where it was left.
+proc pnr_detach_bondpads {} {
+    set pairs {}
+    foreach inst [[ord::get_db_block] getInsts] {
+        if { [[$inst getMaster] getName] ne "bondpad_70x70" } { continue }
+        foreach iterm [$inst getITerms] {
+            set net [$iterm getNet]
+            if { $net eq "NULL" || [$net getSigType] ne "SIGNAL" } { continue }
+            set dt [$net isDoNotTouch]
+            $net setDoNotTouch 0
+            $iterm disconnect
+            $net setDoNotTouch $dt
+            lappend pairs [list $iterm $net]
+        }
+    }
+    utl::report "Bondpads detached for CTS: [llength $pairs]"
+    return $pairs
+}
+
+proc pnr_attach_bondpads { pairs } {
+    foreach pair $pairs {
+        lassign $pair iterm net
+        if { [$iterm getNet] ne "NULL" } {
+            error "bondpad pin [[$iterm getInst] getName]/[[$iterm getMTerm] getName] is on [[$iterm getNet] getName], expected unconnected"
+        }
+        set dt [$net isDoNotTouch]
+        $net setDoNotTouch 0
+        $iterm connect $net
+        $net setDoNotTouch $dt
+    }
+    utl::report "Bondpads attached again after CTS: [llength $pairs]"
+}
+
 proc pnr_set_clock_dont_touch {} {
     set clock_nets [get_nets -of_objects [get_pins -of_objects "*_reg" -filter "name == CLK"]]
     set_dont_touch $clock_nets

@@ -43,7 +43,10 @@ set err [catch {
                      {*}[pnr_cts_exponent_options]]
     # utl::report formats its message, so the list's braces become quotes.
     utl::report "CTS build $pnr_cts_build: [string map {\{ \" \} \"} $cts_cmd]"
+    # Without the bondpads' second load on the port nets (pnr_detach_bondpads)
+    set bondpads [pnr_detach_bondpads]
     {*}$cts_cmd
+    pnr_attach_bondpads $bondpads
 
     # Each tree's depth, size and span, before anything moves its buffers
     # (stabilize-cts-tree-depth design D1). The report never fails the
