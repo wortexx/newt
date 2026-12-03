@@ -449,7 +449,9 @@ proc pnr_detach_bondpads {} {
         if { [[$inst getMaster] getName] ne "bondpad_70x70" } { continue }
         foreach iterm [$inst getITerms] {
             set net [$iterm getNet]
-            if { $net eq "NULL" || [$net getSigType] ne "SIGNAL" } { continue }
+            # Not `ne SIGNAL`: by dpl the clock port nets are typed CLOCK, and
+            # that filter left clk_i's bondpad on (run 47000968607).
+            if { $net eq "NULL" || [$net getSigType] in {POWER GROUND} } { continue }
             set dt [$net isDoNotTouch]
             $net setDoNotTouch 0
             $iterm disconnect
@@ -458,6 +460,11 @@ proc pnr_detach_bondpads {} {
         }
     }
     utl::report "Bondpads detached for CTS: [llength $pairs]"
+    set pads [llength [lsearch -all -inline [lmap i [[ord::get_db_block] getInsts] {[$i getMaster] getName}] sg13g2_IOPad*]]
+    set supply [llength [lsearch -all -inline -regexp [lmap i [[ord::get_db_block] getInsts] {[$i getMaster] getName}] {^sg13g2_IOPad(Vdd|Vss|IOVdd|IOVss)$}]]
+    if { [llength $pairs] != $pads - $supply } {
+        error "detached [llength $pairs] bondpads, expected one per signal pad ([expr {$pads - $supply}])"
+    }
     return $pairs
 }
 
