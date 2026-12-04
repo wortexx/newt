@@ -512,7 +512,84 @@ proc pnr_apply_routing_layers {} {
     set_global_routing_layer_adjustment TopMetal1 0.20
     utl::report "Global routing layer adjustment: Metal2 $pnr_grt_metal2_adjust, Metal3 0.30, TopMetal1 0.20"
     pnr_apply_sram_metal5_adjustment
+    pnr_block_bondpad_strip
     set_routing_layers -signal Metal2-TopMetal1 -clock Metal2-TopMetal1
+}
+
+# pnr_block_bondpad_strip: routing obstructions on Metal1-TopMetal1 over the
+# bondpad strip between the IO cells and the die edge, except under the
+# bondpads themselves (their pad pins abut the IO cells' pad pins). The strip
+# holds nothing but the bondpads, so its gaps were free routing space next to
+# a pad row of zero capacity: on run 47004891027 global routing ran 1,624
+# guides along the south strip's gaps, crossing the pad row as overflow, and
+# detailed routing ended with 3,345 markers there (0 on 45365266924, whose
+# pads reached the die edge). The obstructions are saved with each
+# checkpoint, so the proc adds only those not already present.
+proc pnr_block_bondpad_strip {} {
+    set block [ord::get_db_block]
+    set tech [[ord::get_db] getTech]
+    set die [$block getDieArea]
+    set dx0 [$die xMin]; set dy0 [$die yMin]; set dx1 [$die xMax]; set dy1 [$die yMax]
+    # bondpad intervals along each edge, and the strip depth
+    foreach e {S N W E} { set iv($e) {} }
+    set depth 0
+    foreach inst [$block getInsts] {
+        if { [[$inst getMaster] getName] ne "bondpad_70x70" } { continue }
+        set b [$inst getBBox]
+        if { [$b yMin] == $dy0 } {
+            lappend iv(S) [list [$b xMin] [$b xMax]]; set d [expr {[$b yMax] - $dy0}]
+        } elseif { [$b yMax] == $dy1 } {
+            lappend iv(N) [list [$b xMin] [$b xMax]]; set d [expr {$dy1 - [$b yMin]}]
+        } elseif { [$b xMin] == $dx0 } {
+            lappend iv(W) [list [$b yMin] [$b yMax]]; set d [expr {[$b xMax] - $dx0}]
+        } elseif { [$b xMax] == $dx1 } {
+            lappend iv(E) [list [$b yMin] [$b yMax]]; set d [expr {$dx1 - [$b xMin]}]
+        } else {
+            error "Bondpad strip: [$inst getName] does not touch the die edge"
+        }
+        if { $depth != 0 && $d != $depth } {
+            error "Bondpad strip: [$inst getName] is [expr {$d / double([$block getDbUnitsPerMicron])}] um deep, others $depth dbu"
+        }
+        set depth $d
+    }
+    if { $depth == 0 } {
+        utl::report "Bondpad strip: no bondpads, nothing blocked"
+        return
+    }
+    # gaps between the bondpads along each edge, as die rectangles
+    set rects {}
+    foreach e {S N W E} {
+        if { $e in {S N} } { set lo $dx0; set hi $dx1 } else { set lo $dy0; set hi $dy1 }
+        set pos $lo
+        foreach i [concat [lsort -integer -index 0 $iv($e)] [list [list $hi $hi]]] {
+            lassign $i a b
+            if { $a > $pos } {
+                switch $e {
+                    S { lappend rects [list $pos $dy0 $a [expr {$dy0 + $depth}]] }
+                    N { lappend rects [list $pos [expr {$dy1 - $depth}] $a $dy1] }
+                    W { lappend rects [list $dx0 $pos [expr {$dx0 + $depth}] $a] }
+                    E { lappend rects [list [expr {$dx1 - $depth}] $pos $dx1 $a] }
+                }
+            }
+            if { $b > $pos } { set pos $b }
+        }
+    }
+    set have [dict create]
+    foreach obs [$block getObstructions] {
+        set b [$obs getBBox]
+        dict set have [list [[$b getTechLayer] getName] [$b xMin] [$b yMin] [$b xMax] [$b yMax]] 1
+    }
+    set added 0
+    set kept 0
+    foreach lname {Metal1 Metal2 Metal3 Metal4 Metal5 TopMetal1} {
+        set layer [$tech findLayer $lname]
+        foreach r $rects {
+            if { [dict exists $have [concat $lname $r]] } { incr kept; continue }
+            odb::dbObstruction_create $block $layer {*}$r
+            incr added
+        }
+    }
+    utl::report "Bondpad strip: [llength $rects] gaps on 6 layers ([expr {$depth / double([$block getDbUnitsPerMicron])}] um deep), $added obstructions added, $kept already present"
 }
 
 # Metal5 hold-back over every SRAM (pnr_grt_sram_metal5_adjust, default 0.55;
