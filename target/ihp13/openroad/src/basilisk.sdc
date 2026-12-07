@@ -463,6 +463,18 @@ if { ![info exists ::env(HYPER_CONF)] || $::env(HYPER_CONF) ne "NO_HYPERBUS"} {
   set pad [hyp_pad_of $mux_out]
   set_false_path -from clk_i -through $mux_ctrl -through $mux_out -to [expect_objs 1 [get_pins $pad/c2p] "Hyperbus mux pad c2p"]
 
+  # A DQ/RWDS pad's own output is never captured by its own input: the PHY
+  # receives only while the pad's driver is off. The c2p -> pad -> p2c loop
+  # through the bidirectional pad is not a real path at any stage, and the
+  # -to c2p false paths above do not cover it because the loop does not end
+  # at c2p. Pre-CTS it carried clk_i, through the unbuffered sg13g2_IOPadIn
+  # clock pad (183 ns into 92,867 sinks) and the DDR mux select, out of
+  # pad_hyper_dq_* and back into rx_rwds_fifo_in_*_reg/D at -215 ns. gpl's
+  # repair_timing then stalled on that path (public-io-ring, run 46972497796).
+  foreach pad [lsort -unique [lmap pin $HYP_OUT_DOUT {regsub {/c2p$} [get_full_name $pin] {}}]] {
+    set_false_path -through [get_pins $pad/c2p] -through [expect_objs 1 [get_pins $pad/p2c] "Hyperbus pad p2c"]
+  }
+
 
   # We multicycle the passthrough reset as it does not quite reach through the chip in one cycle
   set_multicycle_path -setup 2 -to $HYP_RST

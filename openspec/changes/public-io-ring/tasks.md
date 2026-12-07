@@ -44,7 +44,7 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
 ## 3. Synthesis
 
 - [x] 3.1 **[edit]** Point `target/ihp13/yosys/technology.mk` at `pdk/sg13g2_io/lib/sg13g2_io_typ_1p2V_3p3V_25C.lib`. Delete `target/ihp13/pdk/future/sg13g2_iocell/` and `target/ihp13/openroad/src/basilisk.strategy` (design D8). Verify: `grep -rnE "sg13g2_iocell|ixc013|vddcore|gndcore|vddpad|gndpad"` outside `openspec/` and `docs/infra-plan.md` finds nothing, or only history notes.
-- [ ] 3.2 **[lane]** Run the synth lane on the branch. Verify:
+- [x] 3.2 **[lane]** Run the synth lane on the branch. Verify:
   - Yosys `CHECK` reports 0 problems.
   - The netlist has 68 signal and 80 supply `sg13g2_io` instances, and no pre-release cell (spec scenario "No pre-release cell left", netlist half).
   - The metrics summary's cell, area and DFF deltas against `synth-baseline.json` are recorded for the PPA table. `synth-baseline.json` is not reseeded (design D10).
@@ -53,6 +53,19 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
   - 68 signal pads (7 `sg13g2_IOPadIn`, 61 `sg13g2_IOPadInOut16mA`) and 80 supply pads (16 `IOPadIOVdd`, 16 `IOPadIOVss`, 24 `IOPadVdd`, 24 `IOPadVss`), with no `ixc013*` cell left;
   - flip-flops unchanged (94,128 `sg13g2_dfrbp_1`);
   - other standard cells +1,965 (+0.22%), from ABC remapping.
+
+  **Done (synth lane run 47789120395, 2026-12-07, 2 h 45 m).**
+  - Yosys `CHECK` (`basilisk_synth.rpt`) reports 0 problems. The 671 "used but has no driver" warnings from the early pre-synthesis `CHECK` (step 18) are not new: run 37218328058 had the same 671.
+  - The netlist has 7 `sg13g2_IOPadIn`, 61 `sg13g2_IOPadInOut16mA`, 16 `IOPadIOVdd`, 16 `IOPadIOVss`, 24 `IOPadVdd` and 24 `IOPadVss` (68 signal and 80 supply pads), and no `ixc013*`, `vddcore`, `gndcore`, `vddpad` or `gndpad` cell.
+  - The metrics summary against `synth-baseline.json` (not reseeded): cells 735,953 → 875,404 (+18.95%), area 17,774,827 → 19,020,791 µm² (+7.01%), DFFs 89,499 → 94,128 (+5.17%). The baseline predates the Keccak coprocessor and the MMIO accelerator, so the coprocessor-era reference is run 37218328058 (both arms; `docs/results/sha3-ppa.md`). Against it:
+
+    | | 37218328058 | 47789120395 | delta |
+    |---|---:|---:|---:|
+    | cells | 873,391 | 875,404 | +2,013 |
+    | area (µm²) | 19,630,376 | 19,020,791 | −609,585 (−3.11%) |
+    | DFFs | 94,128 | 94,128 | 0 |
+
+    Every module's area is identical except `iguana_chip`'s own cells. The old ring (68 `ixc013` signal pads at 1,264,800 µm² plus 80 supply pads at 1,488,000 µm²) gives way to the `sg13g2_io` ring at 2,131,200 µm² (−621,600 µm²). The remaining top-level logic gains 2,013 cells (+12,015 µm²): `nor2_1` and `a21oi_1` up, `o21ai_1` and `mux2_1` down, from ABC remapping of the flattened logic around the pads.
 
 ## 4. Floorplan, pad ring and supply connections
 
@@ -197,14 +210,17 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
     - 9 on Metal3 at x 6,168–6,172, y 1,375–1,716: `slink_rcv_clk_i_0_` and one other net against VDD. This is the serial-link cluster in `docs/infra-plan.md` ("If it returns in a later run, that is where to look"), 60 µm closer to the origin with the smaller die.
     - 2 singles on Metal5.
   - 47545270546 (from 47296312662's `ant`, `resume_exclude=drt final`, `drt_end_iter=64`): cancelled from outside the job after 7 h 10 m of `drt`. No step timeout, concurrency cancel, watchdog or runner loss explains it. No routed design or router figures came out of it.
-  - 47613033950 (the same inputs again, 2026-12-06): `drt` ends with 0 markers after 54 iterations (the router's count), the trajectory after iteration 28 running `23,23,23,22,22,26,26,8,8,8,8,5,5,5,5,3,3,3,2,2,1,1,1,1,…`. `drt` plus `final` took 8 h 09 m, against 5 h 47 m for `45365266924`'s 28-iteration `drt`. Stream: 0 empty allowed instances. Minimal DRC on the logo GDS: `non-waived: 0`, with only the delay-line waivers (Pas.b 2,429, Pas.a 611, forbidden.pemwind 62, M2.a 2). Routed DEF: no `ixc013_*`, `vddpad`, `gndpad`, `vddcore`, `gndcore`, `corner`, `filler*u` or `power_cut*` instance. The pad ring is 148 `sg13g2_io` pads (IOPadInOut16mA 61, IOPadIn 7, IOPadVdd/Vss 24 each, IOPadIOVdd/IOVss 16 each), 4 `sg13g2_Corner`, 510 `sg13g2_Filler*` and 148 `bondpad_70x70`. `drt-antenna`: 8,502 nets / 11,148 pins (`45365266924`: 8,317 / 10,848). This is the 7.1 run.
+  - 47613033950 (the same inputs again, 2026-12-06): `drt` ends with 0 markers after 54 iterations (the router's count), the trajectory after iteration 28 running `23,23,23,22,22,26,26,8,8,8,8,5,5,5,5,3,3,3,2,2,1,1,1,1,…`. `drt` plus `final` took 8 h 09 m, against 5 h 47 m for `45365266924`'s 28-iteration `drt`. Stream: 0 empty allowed instances. Minimal DRC on the logo GDS: `non-waived: 0`, with only the delay-line waivers (Pas.b 2,429, Pas.a 611, forbidden.pemwind 62, M2.a 2). Routed DEF: no `ixc013_*`, `vddpad`, `gndpad`, `vddcore`, `gndcore`, `corner`, `filler*u` or `power_cut*` instance. The pad ring is 148 `sg13g2_io` pads (IOPadInOut16mA 61, IOPadIn 7, IOPadVdd/Vss 24 each, IOPadIOVdd/IOVss 16 each), 4 `sg13g2_Corner`, 510 `sg13g2_Filler*` and 148 `bondpad_70x70`. `drt-antenna`: 8,502 nets / 11,148 pins (`45365266924`: 8,317 / 10,848). It was the 7.1 run until the timing comparison against `45365266924` (next bullet) exposed a constraint gap.
+  - Timing gap in that chain (2026-12-07). At `grt` it gives WNS −15.42 ns / TNS −128,470 ns, against −7.63 / −70,144 on `45365266924`. The gap starts in `gpl`'s `repair_timing`, which ran from WNS −212.5 ns and ended at −212.4 ns, inserting 325 buffers and upsizing 852 cells. The baseline ran from −16.1 to −3.9 ns with 3,951 buffers and 2,269 upsizes. `cts` then ended at −3.97 ns against −2.60. The −215 ns path in `basilisk.gpl2.rpt` (run 46972497796): `clk_i` → `pad_clk` p2c → the HyperBus DDR TX mux select → `pad_hyper_dq_1` c2p → pad → back in through the same pad's p2c → `rx_rwds_fifo_in_9__reg/D`. Pre-CTS the `sg13g2_IOPadIn` clock pad drives all 92,867 clk_sys sinks (269.8 pF, 183.5 ns). `basilisk.sdc` false-paths this pre-CTS clock-as-data path only `-to` the pad's `c2p`, and the loop back into the receive FIFO does not end there. With the old pads the clock pad's delay was small, so the loop stayed hidden. Whether OpenSTA times the loop depends on where it breaks the loop through the bidirectional pad. A fresh session on the repaired database does not time it (WNS −15.6 ns), but after `repair_design` in the same session it does. Fix: `basilisk.sdc` false-paths `-through <pad>/c2p -through <pad>/p2c` for the nine DQ/RWDS pads. The PHY never captures its own output, so the exception holds at every stage and `basilisk_postcts.sdc` leaves it in place. Local check on 46972497796's `gpl_fix` (`pnr_load`, then `repair_design`, as `gpl.tcl` does): WNS −212.5 → −15.65 ns, TNS −198,651 → −183.7 ns. No path remains through `pad_clk.i_pad/p2c` or through the pad loop. The worst path is clk_sys at −15.65 ns, the `clk_hyp_rwdsi` group is at −5.48 ns, and the other groups are unchanged. `set_ideal_network` on the clock pads' p2c pins moved only the clk_sys group, and `set_annotated_delay` is not in this OpenROAD build. The SDC is not part of the synth cache key, so the rerun resumes from 46972497796's `pre_place`.
 - [ ] 7.2 **[edit]** Build the PPA table in `docs/infra-plan.md` Phase 19 Stage C: die and core area, cell count and area, WNS/TNS per corner, power, and detailed-route and antenna counts, for 7.1 against `45365266924`. Give each difference a cause (pad Liberty, removed OEN inverters, the 9.8 pF output load against 20.3 pF, die area), or mark it unexplained (spec "Comparison on record"). Verify: every row has both values and a cause column.
 - [ ] 7.3 **[edit]** Replace `docs/figures/die/` with the plain and annotated renders from 7.1, and update `docs/figures/die/README.md` with the run and commit (spec scenario "Thesis figure"). Verify: the README names 7.1's run ID and the images show the pad ring.
 - [ ] 7.4 **[edit]** Update `AGENTS.md` only where a command or path changed: `make gds` now fetches the IHP checkout, and the old `future/sg13g2_iocell` path is gone. Tick Stage C in `docs/infra-plan.md` with the run IDs, and note that Stage D is unblocked. Verify: `grep -rn "sg13g2_iocell" AGENTS.md docs/` finds only history notes.
 
 ## 8. Integration
 
-- [ ] 8.1 **[edit]** `openspec validate public-io-ring --strict` passes, and the fast lane (lint, sw, unit and SoC sim, coprocessor synth) is green on the PR. Verify: command output and the PR checks.
+- [x] 8.1 **[edit]** `openspec validate public-io-ring --strict` passes, and the fast lane (lint, sw, unit and SoC sim, coprocessor synth) is green on the PR. Verify: command output and the PR checks.
+
+  Done on `a2ead19` (2026-12-07): `Change 'public-io-ring' is valid`; PR #126's CI run 47785881774 passed lint, sw, sim-unit, sim-soc and synth-coproc. Recheck after the 7.2–7.4 edits.
 
 ## Workflow follow-up
 

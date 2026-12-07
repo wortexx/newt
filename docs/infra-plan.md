@@ -1943,11 +1943,12 @@ Two facts set the staging:
 - **The pinned PDK (`4fdc719`, 2024-02) has none of croc's KLayout tooling.** Current
   IHP-Open-PDK `ihp-sg13g2` has `libs.tech/klayout/tech/drc/run_drc.py` and
   `tech/scripts/{filler,sealring,bondpad}.py`.
-- **The pad ring has no public GDS.** `mc_pad.sv`/`init_tech.tcl` use Basilisk's pre-release IO
-  cells (`ixc013_b16m*`, `ixc013_i16x`, `vddpad`/`gndpad`/`vddcore`/`gndcore`, `corner`,
-  `filler*u`, `power_cut*`; LEF only, in `pdk/future/sg13g2_iocell`). The public `sg13g2_io`
-  library (`sg13g2_IOPad*`, `sg13g2_Corner`, `sg13g2_Filler*`) has different cells. Until C, the
-  GDS pad ring streams empty.
+- **The pad ring has no public GDS** (history: true until Stage C). `mc_pad.sv`/`init_tech.tcl`
+  used Basilisk's pre-release IO cells (`ixc013_b16m*`, `ixc013_i16x`,
+  `vddpad`/`gndpad`/`vddcore`/`gndcore`, `corner`, `filler*u`, `power_cut*`; LEF only, in the
+  since-removed `pdk/future/sg13g2_iocell`). The public `sg13g2_io` library (`sg13g2_IOPad*`,
+  `sg13g2_Corner`, `sg13g2_Filler*`) has different cells. Until C, the GDS pad ring streamed
+  empty.
 
 ```text
  final.def --A--> basilisk.gds.gz --B--> basilisk.sealed.gds.gz --B--> minimal DRC
