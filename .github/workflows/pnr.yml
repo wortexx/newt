@@ -96,6 +96,10 @@ on:
         description: 'Free sites kept on each side of every standard cell, gpl through legalization (empty = the default in scripts/pnr/common.tcl, 0 = no padding)'
         required: false
         default: ''
+      cts_clustering_exponent:
+        description: 'CTS sink-clustering exponent, a positive integer; setting it fixes the tree and turns off the deep-tree rebuild (empty = OpenROAD''s default 4, with the rebuild at exponent 3 if the tree comes out deep)'
+        required: false
+        default: ''
   push:
     tags: ['**']
 
@@ -739,7 +743,13 @@ jobs:
         # default (common.tcl's 0, no padding). Applied from gpl on, so with
         # resume_from_run exclude gpl2 and every later checkpoint
         # (drc-clean-pnr D8). dpl's and cts's gated legality checks cover it.
-        run: PNR_GPL_DENSITY=${{ github.event.inputs.gpl_density || '' }} PNR_GPL_KEEP_RESIZE=${{ github.event.inputs.gpl_keep_resize || '' }} PNR_DIE_SCALE=${{ github.event.inputs.die_scale || '' }} PNR_DPL_LEGALIZER=${{ github.event.inputs.dpl_legalizer || '' }} PNR_DPL_MAX_DISPLACEMENT="${{ github.event.inputs.dpl_max_displacement || '' }}" PNR_TIMEOUT_GRT=57600 PNR_TIMEOUT_GRT_REPAIR=57600 PNR_SKIP_GRT_REPAIR=${{ github.event.inputs.skip_grt_repair || '1' }} PNR_TIMEOUT_ANT=14400 PNR_SKIP_ANTENNA_REPAIR=${{ github.event.inputs.antenna_repair == 'skip' && '1' || '0' }} PNR_ANTENNA_REPAIR_MODE=${{ github.event.inputs.antenna_repair == '1' && 'full' || 'jumper' }} PNR_DRT_END_ITER=${{ github.event.inputs.drt_end_iter || '28' }} PNR_TIMEOUT_DRT=86400 PNR_STOP_AFTER=${{ github.event.inputs.stop_after || '' }} PNR_GRT_METAL2_ADJUST=${{ github.event.inputs.grt_metal2_adjust || '' }} PNR_GRT_SRAM_METAL5_ADJUST=${{ github.event.inputs.sram_metal5_adjust || '' }} PNR_GRT_SRAM_END_METAL5_ADJUST=${{ github.event.inputs.sram_end_metal5_adjust || '' }} PNR_GRT_SRAM_END_SIDES=${{ github.event.inputs.sram_end_sides || '' }} PNR_PDN_REPAIR_CHANNELS=${{ github.event.inputs.pdn_repair_channels || '' }} PNR_CELL_PAD_SITES=${{ github.event.inputs.cell_pad_sites || '' }} make -C target/ihp13/openroad -f openroad.mk run-pnr PROJ_NAME=basilisk
+        #
+        # PNR_CTS_CLUSTERING_EXPONENT: the cts_clustering_exponent dispatch
+        # input, empty by default (OpenROAD's exponent, with common.tcl's
+        # deep-tree rebuild). Applied by cts, so with resume_from_run exclude
+        # cts and every later checkpoint (public-io-ring 7.1: exponent 2 gives
+        # the 11-level clk_sys tree on the public-ring placement).
+        run: PNR_GPL_DENSITY=${{ github.event.inputs.gpl_density || '' }} PNR_GPL_KEEP_RESIZE=${{ github.event.inputs.gpl_keep_resize || '' }} PNR_DIE_SCALE=${{ github.event.inputs.die_scale || '' }} PNR_DPL_LEGALIZER=${{ github.event.inputs.dpl_legalizer || '' }} PNR_DPL_MAX_DISPLACEMENT="${{ github.event.inputs.dpl_max_displacement || '' }}" PNR_TIMEOUT_GRT=57600 PNR_TIMEOUT_GRT_REPAIR=57600 PNR_SKIP_GRT_REPAIR=${{ github.event.inputs.skip_grt_repair || '1' }} PNR_TIMEOUT_ANT=14400 PNR_SKIP_ANTENNA_REPAIR=${{ github.event.inputs.antenna_repair == 'skip' && '1' || '0' }} PNR_ANTENNA_REPAIR_MODE=${{ github.event.inputs.antenna_repair == '1' && 'full' || 'jumper' }} PNR_DRT_END_ITER=${{ github.event.inputs.drt_end_iter || '28' }} PNR_TIMEOUT_DRT=86400 PNR_STOP_AFTER=${{ github.event.inputs.stop_after || '' }} PNR_GRT_METAL2_ADJUST=${{ github.event.inputs.grt_metal2_adjust || '' }} PNR_GRT_SRAM_METAL5_ADJUST=${{ github.event.inputs.sram_metal5_adjust || '' }} PNR_GRT_SRAM_END_METAL5_ADJUST=${{ github.event.inputs.sram_end_metal5_adjust || '' }} PNR_GRT_SRAM_END_SIDES=${{ github.event.inputs.sram_end_sides || '' }} PNR_PDN_REPAIR_CHANNELS=${{ github.event.inputs.pdn_repair_channels || '' }} PNR_CELL_PAD_SITES=${{ github.event.inputs.cell_pad_sites || '' }} PNR_CTS_CLUSTERING_EXPONENT=${{ github.event.inputs.cts_clustering_exponent || '' }} make -C target/ihp13/openroad -f openroad.mk run-pnr PROJ_NAME=basilisk
 
       # Move the checkpoints out of the shared workspace before this job
       # releases the runner. This is the whole fix for the collision that
