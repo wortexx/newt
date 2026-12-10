@@ -337,6 +337,18 @@ if { $pnr_cts_build > 1 && !$pnr_cts_rebuild } {
     error "PNR_CTS_BUILD=$pnr_cts_build, but the rebuild is off (PNR_CTS_CLUSTERING_EXPONENT set, or PNR_CTS_REBUILD_EXPONENT=off)"
 }
 
+# Timing-driven global routing (public-io-ring 7.1): grt passes
+# PNR_GRT_CRITICAL_NETS as `global_route -critical_nets_percentage`, the
+# share of nets with the worst slack that its congestion iterations route
+# first. Empty or unset: not passed (OpenROAD's default, 0, no timing
+# priority).
+set pnr_grt_critical_nets [pnr_env_trim PNR_GRT_CRITICAL_NETS]
+if { $pnr_grt_critical_nets ne ""
+     && (![string is integer -strict $pnr_grt_critical_nets]
+         || $pnr_grt_critical_nets < 0 || $pnr_grt_critical_nets > 100) } {
+    error "PNR_GRT_CRITICAL_NETS='$pnr_grt_critical_nets' is not a percentage: use an integer 0-100, or empty for OpenROAD's default"
+}
+
 # OpenROAD's per-process default is 1 thread (`threads_ = 1` in
 # OpenRoad.cc), and set_thread_count is what feeds STA and the global
 # router their thread budgets. chip.tcl set this once globally (line 93)

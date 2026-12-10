@@ -140,6 +140,9 @@
 #                           is logged as `cts rebuild build=<n>` and does not
 #                           use the retry budget (stabilize-cts-tree-depth
 #                           design D2, D3). PNR_CTS_BUILD is set here only.
+#   PNR_GRT_CRITICAL_NETS  Passed through to grt: global_route's
+#                           -critical_nets_percentage (0-100). Empty or
+#                           unset: not passed (OpenROAD's default, 0).
 #   PNR_DRY_RUN            If "1", print the planned per-stage commands
 #                           (in order, honoring resume-skip) and exit 0
 #                           without invoking OpenROAD at all - the cheap
