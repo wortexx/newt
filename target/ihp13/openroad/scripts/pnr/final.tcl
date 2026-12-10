@@ -11,9 +11,14 @@
 # outputs") require the workflow to upload.
 
 source [file join [file dirname [info script]] common.tcl]
+source [file join [file dirname [info script]] route_patch.tcl]
 
 set err [catch {
     pnr_load ${proj_name}.drt
+
+    # Checked-in fixes for single router shapes that minimal DRC flags
+    # (src/${proj_name}_route_patches.tcl); a stale one only warns.
+    pnr_apply_route_patches
 
     pnr_set_pad_dont_touch
     pnr_set_dont_use
