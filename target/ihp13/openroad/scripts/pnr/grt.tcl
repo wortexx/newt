@@ -65,6 +65,14 @@ set err [catch {
         set grt_timing [list -critical_nets_percentage $pnr_grt_critical_nets]
         utl::report "Global route: -critical_nets_percentage $pnr_grt_critical_nets"
     }
+    # PNR_GRT_RESISTANCE_AWARE (common.tcl): resistance-aware layer
+    # assignment for that share of the worst-slack nets, so long critical
+    # nets go to the low-resistance upper layers.
+    if { $pnr_grt_resistance_aware ne "" } {
+        lappend grt_timing -resistance_aware \
+            -res_aware_nets_percentage $pnr_grt_resistance_aware
+        utl::report "Global route: -resistance_aware -res_aware_nets_percentage $pnr_grt_resistance_aware"
+    }
     global_route -guide_file ${report_dir}/${proj_name}_route.guide \
         -congestion_report_file ${report_dir}/${proj_name}_congestion.rpt \
         -congestion_iterations 14 \

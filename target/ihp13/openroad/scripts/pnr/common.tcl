@@ -340,13 +340,25 @@ if { $pnr_cts_build > 1 && !$pnr_cts_rebuild } {
 # Timing-driven global routing (public-io-ring 7.1): grt passes
 # PNR_GRT_CRITICAL_NETS as `global_route -critical_nets_percentage`, the
 # share of nets with the worst slack that its congestion iterations route
-# first. Empty or unset: not passed (OpenROAD's default, 0, no timing
-# priority).
+# first. Empty or unset: not passed (OpenROAD's default, 10; a run with
+# 10 routes bit-identically to one without, public-io-ring 7.1).
 set pnr_grt_critical_nets [pnr_env_trim PNR_GRT_CRITICAL_NETS]
 if { $pnr_grt_critical_nets ne ""
      && (![string is integer -strict $pnr_grt_critical_nets]
          || $pnr_grt_critical_nets < 0 || $pnr_grt_critical_nets > 100) } {
     error "PNR_GRT_CRITICAL_NETS='$pnr_grt_critical_nets' is not a percentage: use an integer 0-100, or empty for OpenROAD's default"
+}
+
+# PNR_GRT_RESISTANCE_AWARE: a percentage (0-100] turns on global_route's
+# -resistance_aware (FastRoute's resistance-aware layer assignment and 3D
+# routing, "not ready for production" in OpenROAD's README) for that share
+# of the worst-slack nets (-res_aware_nets_percentage; OpenROAD's default
+# with the flag is 15). Empty or unset: off.
+set pnr_grt_resistance_aware [pnr_env_trim PNR_GRT_RESISTANCE_AWARE]
+if { $pnr_grt_resistance_aware ne ""
+     && (![string is double -strict $pnr_grt_resistance_aware]
+         || $pnr_grt_resistance_aware <= 0 || $pnr_grt_resistance_aware > 100) } {
+    error "PNR_GRT_RESISTANCE_AWARE='$pnr_grt_resistance_aware' is not a percentage: use a number in (0, 100], or empty for off"
 }
 
 # OpenROAD's per-process default is 1 thread (`threads_ = 1` in
