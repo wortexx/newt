@@ -232,6 +232,6 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
 
 ## Workflow follow-up
 
-- After merge, rerun 7.1 on `main` as the recorded reference run, update the Stage C entry and the figure README to that run ID if they differ, then archive the change. Archiving syncs `pad-ring` (new) and `chip-finishing`.
+- After merge, rerun 7.1 on `main` as the recorded reference run, update the Stage C entry and the figure README to that run ID if they differ, then archive the change. Archiving syncs `pad-ring` (new) and `chip-finishing`. Done 2026-12-11: 48740858196 (`main` at `ee43c26`, resumed from 48446420637 with `resume_exclude=final`, `cts_clustering_exponent=2`, `drt_end_iter=64`) gives the same result as 48446420637: `final` `ok`, both route patches applied (4 and 3 edits), 0 empty allowed instances, minimal DRC `non-waived: 0` with the same four delay-line waivers. The Stage C entry, the figure README and the renders now use it.
 - Stage D (fill, full DRC, antenna) starts from this change's GDS.
 - Possible follow-up (design Open Questions): direction-specific cells (`IOPadIn`/`IOPadOut*`) and other drive strengths, measured against this reference.

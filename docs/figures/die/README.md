@@ -16,11 +16,11 @@ are left out.
 
 ## Where they come from
 
-- **Run:** P&R lane run `48446420637` on `public-io-ring` at `54a8dbe`, the
-  Stage C reference (task 7.1 of `public-io-ring`). It resumed from run
-  `48214832336` and redid only the `final` stage, with the finishing steps
-  (stream, seal, logo, minimal DRC, render). The logo stamp reads 2026-12-10
-  and `54a8dbe`.
+- **Run:** P&R lane run `48740858196` on `main` at `ee43c26` (the merge of
+  `public-io-ring`), the Stage C reference. It resumed from run `48446420637`
+  (task 7.1 of `public-io-ring`) and redid only the `final` stage, with the
+  finishing steps (stream, seal, logo, minimal DRC, render). The logo stamp
+  reads 2026-12-11 and `ee43c26`.
 - **Layout:** the DEF and sealed GDS of that run's `final` stage, built from
   the routing checkpoint of run `48214832336` (CTS through `drt`), whose
   placement comes from run `47901066235`. The die is 7,478 × 6,538 µm, the
@@ -41,7 +41,7 @@ are left out.
 The simplest way is another lane run (`pnr.yml`, with `resume_from_run` and
 `resume_exclude=final`), which takes about 1 h 40 min and publishes the JPEGs in
 `basilisk-pnr-artwork`. Locally, in the `newt-eda` image (`./use-docker.sh`),
-with the two artifacts of run `48446420637` downloaded:
+with the two artifacts of run `48740858196` downloaded:
 
 ```bash
 mkdir -p target/ihp13/klayout/out

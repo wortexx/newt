@@ -64,7 +64,7 @@ Phase 15 (IG_CVA6_PKG_PARAMS only partly reaches the core) — finding, not acte
 Phase 16 (odd exit codes hang JTAG preload) — finding, worked around; fix planned for Cheshire newt.3
 Phase 17 (SoC default-activity power is an OpenSTA artefact)  ✅  — lane power now uniform-activity
 Phase 18 (stop cloning cva6-sdk, Cheshire newt.3) — optional; pairs with Phase 16's fork fix
-Phase 19 (chip finishing: GDS, seal, DRC, logo) — A, B, E planned for 2026-11-26 → ~12-10; C done 2026-12-10 (public-io-ring, run 48446420637); D unblocked
+Phase 19 (chip finishing: GDS, seal, DRC, logo) — A, B, E planned for 2026-11-26 → ~12-10; C done 2026-12-10 (public-io-ring; reference run 48740858196 on main); D unblocked
 ```
 
 **Do Phase 2 first among the technical work** — it is the long pole; everything meaningful
@@ -2076,7 +2076,7 @@ Two facts set the staging:
       DRC of the logo GDS 71 min with `non-waived: 0` and Stage B's four delay-line rules
       and counts, render 6.5 min. `basilisk-pnr-artwork` is 352 MB.
 
-### Stage C — Public IO ring  *(done 2026-12-10, `public-io-ring`; reference run `48446420637`)*
+### Stage C — Public IO ring  *(done 2026-12-10, `public-io-ring`; reference run `48740858196` on `main`)*
 
 - [x] Map pads to `sg13g2_io`: `ixc013_b16m*` → `sg13g2_IOPadInOut16mA`, `ixc013_i16x` →
       `sg13g2_IOPadIn`, supply pads → `IOPadIOVdd/IOPadIOVss/IOPadVdd/IOPadVss`, `corner` →
@@ -2087,18 +2087,20 @@ Two facts set the staging:
 - [x] `mc_pad.sv`, pad-ring floorplan, IO Liberty, bondpads (croc's `bondpad_70x70`). Same core,
       die 60 µm smaller per side (7,478 × 6,538 µm); the old `pdk/future/sg13g2_iocell` is
       removed. Synthesis run `47789120395`, floorplan run `46930588593`.
-- [x] New P&R reference run; PPA compared against `45365266924`. After merge, rerun on `main`
-      and update this entry and `docs/figures/die/README.md` if the run ID changes.
+- [x] New P&R reference run; PPA compared against `45365266924`. Rerun on `main` after the
+      merge as `48740858196`.
 
-  **Reference run `48446420637`** (change `public-io-ring`, task 7.1, 2026-12-10). It is a
-  chain: placement from `47901066235`, CTS through `drt` from `48214832336`
-  (`cts_clustering_exponent=2`, `drt_end_iter=64`), and `final` plus the finishing steps
-  from `48446420637` itself. Timing and power are `report_metrics` at `grt`, before
+  **Reference run `48740858196`** (`main` at `ee43c26`, 2026-12-11). It redid only `final`
+  and the finishing steps from the checkpoints of `48446420637` (change `public-io-ring`,
+  task 7.1, 2026-12-10), with the same result: both route patches applied, 0 empty cells in
+  the stream, minimal DRC `non-waived: 0`. It is a chain: placement from `47901066235`,
+  CTS through `drt` from `48214832336` (`cts_clustering_exponent=2`, `drt_end_iter=64`),
+  and `final` plus the finishing steps from `48740858196` itself. Timing and power are `report_metrics` at `grt`, before
   post-route repair, as for every lane PPA figure (Phase 5). The flow defines two corners:
   setup is limited at `tt` and hold at `ff` in both runs. The lane reports power at `tt`
   only.
 
-  | metric | `45365266924` | `48446420637` | cause |
+  | metric | `45365266924` | `48740858196` | cause |
   | --- | ---: | ---: | --- |
   | die | 7,598 × 6,658 µm, 50.59 mm² | 7,478 × 6,538 µm, 48.89 mm² (−3.4 %) | die area: `sg13g2_io` cells are 180 µm deep, so die = core + 2 × 320 µm instead of 2 × 380 µm |
   | core | 6,837.6 × 5,893.0 µm, 40.29 mm² | same | none: the core is kept and shifted by −60 µm (`public-io-ring` design D2) |
@@ -2126,7 +2128,7 @@ Two facts set the staging:
   move is 4 ns and lands in Keccak CV-X-IF, so that block's slack is placement-sensitive by
   several ns and should be quoted with that caveat.
 
-### Stage D — Fill and full signoff DRC  *(unblocked: starts from Stage C's GDS, run `48446420637`)*
+### Stage D — Fill and full signoff DRC  *(unblocked: starts from Stage C's GDS, run `48740858196`)*
 
 - [ ] Metal + Activ fill (`filler.py`, or OpenROAD `density_fill`; the DEF reader in
       `def2stream.py` already side-loads FILLS). Slow even for croc, so it runs on the VM.
