@@ -426,9 +426,10 @@ map to `main.bicep` declarations exactly, with no exception left.
   `openspec/changes/pnr-checkpoints-outside-workspace/` rather than by serializing the lanes
   by hand, so re-enabling the nightly synth schedule no longer has to wait for the P&R lane
   to be idle. Recorded here because Phase 9's task 6.4 expects this list to carry it.
-- **`github-runner-pat` expires 2026-12-13** — 90 days from creation, not the
-  one-year cadence this plan originally assumed. Rotation is quarterly until a
-  longer-lived token is deliberately issued; the vault secret's own `expires`
+- **`github-runner-pat` expires 2027-01-10** — rotated 2026-12-12 (the first
+  token, 90 days, expired 2026-12-13), not the one-year cadence this plan
+  originally assumed. Rotation recurs until a longer-lived token is
+  deliberately issued; the vault secret's own `expires`
   attribute is the source of truth, `infra/azure/README.md` has the rotation
   steps.
 

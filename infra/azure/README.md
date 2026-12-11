@@ -126,8 +126,9 @@ and write** (the permission that covers self-hosted runner registration) and
 nothing else. It is never declared in Bicep: that would put its value in a
 parameter file or the deployment history.
 
-- **Expires: 2026-12-13.** A 90-day token, not the one-year the plan originally
-  assumed — so rotation is a quarterly chore. The Key Vault secret carries the
+- **Expires: 2027-01-10.** Rotated 2026-12-12 (the previous token expired
+  2026-12-13); fine-grained PATs are short-lived, not the one-year the plan
+  originally assumed — so rotation is a recurring chore. The Key Vault secret carries the
   same date as its `expires` attribute, so `az keyvault secret list` shows the
   deadline without anyone having to remember this file.
 
