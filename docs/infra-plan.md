@@ -2085,6 +2085,42 @@ Two facts set the staging:
 - [ ] `mc_pad.sv`, pad-ring floorplan, IO Liberty, bondpads (croc ships its own).
 - [ ] New P&R reference run; PPA compared against `45365266924`.
 
+  **Reference run `48446420637`** (change `public-io-ring`, task 7.1, 2026-12-10). It is a
+  chain: placement from `47901066235`, CTS through `drt` from `48214832336`
+  (`cts_clustering_exponent=2`, `drt_end_iter=64`), and `final` plus the finishing steps
+  from `48446420637` itself. Timing and power are `report_metrics` at `grt`, before
+  post-route repair, as for every lane PPA figure (Phase 5). The flow defines two corners:
+  setup is limited at `tt` and hold at `ff` in both runs. The lane reports power at `tt`
+  only.
+
+  | metric | `45365266924` | `48446420637` | cause |
+  | --- | ---: | ---: | --- |
+  | die | 7,598 × 6,658 µm, 50.59 mm² | 7,478 × 6,538 µm, 48.89 mm² (−3.4 %) | die area: `sg13g2_io` cells are 180 µm deep, so die = core + 2 × 320 µm instead of 2 × 380 µm |
+  | core | 6,837.6 × 5,893.0 µm, 40.29 mm² | same | none: the core is kept and shifted by −60 µm (`public-io-ring` design D2) |
+  | IO ring cell area (synthesis) | 2.75 mm² (68 + 80 `ixc013` pads) | 2.13 mm² (`sg13g2_io`) | pad Liberty (cell sizes) |
+  | standard cells, P&R (no fill/decap) | 978,001 | 979,314 (+1,313) | synthesis +1,965 at the floorplan (ABC remapping of the flattened top level around the pads, net of the removed `OEN` inverters); the rest is P&R repair and CTS variance on a different placement |
+  | placed cell area (std + macro) | 18,293,746 µm² | 18,294,344 µm² (+598) | as the row above |
+  | setup WNS / TNS, `tt` | −7.63 ns / −70,144 ns | −11.67 ns / −101,447 ns | unexplained by the pad ring: placement. Only `clk_sys` is worse; the worst path moves from CVA6's dcache write buffer to a Keccak CV-X-IF round XOR chain whose nets `grt` detours 2–4× their HPWL. Neither timing-driven routing option recovers it (task 7.1) |
+  | setup violations, `tt` | 36,910 | 39,692 | as the row above |
+  | Hyperbus setup slack, `tt`: `Hyper90degCS` / `Hyper90degClkGate` / `clk_hyp_rwdsi` | −1.94 / −1.67 / +1.82 ns | −2.06 / −1.29 / −0.29 ns | pad Liberty. `clk_hyp_rwdsi`: the SDC's input driving cell is now `sg13g2_IOPadInOut16mA`, whose arc to `pad` adds 1.92 ns (slew 3.86 ns) at the port, partly offset by a faster `pad`→`p2c` (0.52 against 1.00 ns). The output groups also see the removed `OEN` inverter and the 9.8 pF output load (was 20.3 pF); the lane reports do not separate these |
+  | `asynchronous` setup slack, `tt` | −2.63 ns | −4.84 ns | unexplained (placement, as `clk_sys`) |
+  | hold worst slack / violations, `ff` | −7.18 ns / 418 | −6.80 ns / 427 | unexplained (placement); the `clk_hyp_rwdsi` hold group −1.51 → −1.70 ns as its setup above |
+  | total power, `tt` | 1.05 W | 1.36 W | pad Liberty: `sg13g2_io` reports 0.319 W in the Pad group (0.118 internal, 0.201 switching into the SDC loads); the `ixc013` pads reported 0 W |
+  | non-pad power, `tt` | 1.046 W (clock 0.378) | 1.038 W (clock 0.368) | CTS: the same 11-level `clk_sys` tree, built on a different placement |
+  | `grt` overflow / wirelength | 6,795 / 149.7 m | 8,068 / 151.4 m | placement (Keccak CV-X-IF cluster ~435 µm further east, ~10 % denser) |
+  | `drt` violations | 0 | 0 | none |
+  | `drt` wirelength / time | 130.3 m / 5 h 28 m | 131.0 m / 7 h 11 m | placement; `drt_end_iter=64` |
+  | antenna after `drt`: nets / pins | 8,317 / 10,848 | 8,360 / 10,965 | placement (wirelength) |
+  | antenna jumpers / nets left after `ant` | 17,173 / 4,076 | 17,274 / 4,768 | placement (wirelength) |
+  | minimal DRC, `non-waived` | 0 | 0 (after two checked-in route patches, task 7.1) | none |
+
+  The pad ring itself accounts for the die, IO-area, Hyperbus and pad-power rows. The
+  `clk_sys` and `asynchronous` slack moves come from where global placement put the Keccak
+  CV-X-IF cluster. Placement alone already moved `grt` WNS by 1.1 ns on the old ring
+  (`45262070315` −8.75 ns, `45365266924` −7.63 ns, both with the worst path in CVA6). Here the
+  move is 4 ns and lands in Keccak CV-X-IF, so that block's slack is placement-sensitive by
+  several ns and should be quoted with that caveat.
+
 ### Stage D — Fill and full signoff DRC  *(deferred; after C)*
 
 - [ ] Metal + Activ fill (`filler.py`, or OpenROAD `density_fill`; the DEF reader in
