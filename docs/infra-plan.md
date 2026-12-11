@@ -64,7 +64,7 @@ Phase 15 (IG_CVA6_PKG_PARAMS only partly reaches the core) — finding, not acte
 Phase 16 (odd exit codes hang JTAG preload) — finding, worked around; fix planned for Cheshire newt.3
 Phase 17 (SoC default-activity power is an OpenSTA artefact)  ✅  — lane power now uniform-activity
 Phase 18 (stop cloning cva6-sdk, Cheshire newt.3) — optional; pairs with Phase 16's fork fix
-Phase 19 (chip finishing: GDS, seal, DRC, logo) — A, B, E planned for 2026-11-26 → ~12-10; C, D deferred
+Phase 19 (chip finishing: GDS, seal, DRC, logo) — A, B, E planned for 2026-11-26 → ~12-10; C done 2026-12-10 (public-io-ring, run 48446420637); D unblocked
 ```
 
 **Do Phase 2 first among the technical work** — it is the long pole; everything meaningful
@@ -2076,14 +2076,19 @@ Two facts set the staging:
       DRC of the logo GDS 71 min with `non-waived: 0` and Stage B's four delay-line rules
       and counts, render 6.5 min. `basilisk-pnr-artwork` is 352 MB.
 
-### Stage C — Public IO ring  *(deferred; changes the chip)*
+### Stage C — Public IO ring  *(done 2026-12-10, `public-io-ring`; reference run `48446420637`)*
 
-- [ ] Map pads to `sg13g2_io`: `ixc013_b16m*` → `sg13g2_IOPadInOut16mA`, `ixc013_i16x` →
+- [x] Map pads to `sg13g2_io`: `ixc013_b16m*` → `sg13g2_IOPadInOut16mA`, `ixc013_i16x` →
       `sg13g2_IOPadIn`, supply pads → `IOPadIOVdd/IOPadIOVss/IOPadVdd/IOPadVss`, `corner` →
-      `sg13g2_Corner`, fillers. Open: the public library has no built-in pull-up/pull-down
-      equivalents of `ixc013_b16mpup/-pdn`.
-- [ ] `mc_pad.sv`, pad-ring floorplan, IO Liberty, bondpads (croc ships its own).
-- [ ] New P&R reference run; PPA compared against `45365266924`.
+      `sg13g2_Corner`, fillers. The public library has no pull-up/pull-down pads, so the 15
+      `ixc013_b16mpup/-pdn` instances became plain `mc_pad_io`, each commented with the board
+      pull it needs (`public-io-ring` design D1). The `OEN` inverter is gone (`c2p_en` is
+      active-high).
+- [x] `mc_pad.sv`, pad-ring floorplan, IO Liberty, bondpads (croc's `bondpad_70x70`). Same core,
+      die 60 µm smaller per side (7,478 × 6,538 µm); the old `pdk/future/sg13g2_iocell` is
+      removed. Synthesis run `47789120395`, floorplan run `46930588593`.
+- [x] New P&R reference run; PPA compared against `45365266924`. After merge, rerun on `main`
+      and update this entry and `docs/figures/die/README.md` if the run ID changes.
 
   **Reference run `48446420637`** (change `public-io-ring`, task 7.1, 2026-12-10). It is a
   chain: placement from `47901066235`, CTS through `drt` from `48214832336`
@@ -2121,7 +2126,7 @@ Two facts set the staging:
   move is 4 ns and lands in Keccak CV-X-IF, so that block's slack is placement-sensitive by
   several ns and should be quoted with that caveat.
 
-### Stage D — Fill and full signoff DRC  *(deferred; after C)*
+### Stage D — Fill and full signoff DRC  *(unblocked: starts from Stage C's GDS, run `48446420637`)*
 
 - [ ] Metal + Activ fill (`filler.py`, or OpenROAD `density_fill`; the DEF reader in
       `def2stream.py` already side-loads FILLS). Slow even for croc, so it runs on the VM.
