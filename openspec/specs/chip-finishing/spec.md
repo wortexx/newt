@@ -27,12 +27,17 @@ The flow SHALL provide one command that converts a routed DEF into a gzip-compre
 
 ### Requirement: Cells carry their own geometry
 
-Every cell the DEF instantiates SHALL appear in the GDS with the geometry from its library or macro GDS: the standard cells, every SRAM size the floorplan can place, and the Hyperbus delay line. Routing, special routing (the power grid) and vias SHALL come from the DEF.
+Every cell the DEF instantiates SHALL appear in the GDS with the geometry from its library or macro GDS. That covers the standard cells, every SRAM size the floorplan can place, the Hyperbus delay line, the `sg13g2_io` pad, corner and filler cells, and the bondpad. Routing, special routing (the power grid) and vias SHALL come from the DEF.
 
 #### Scenario: Standard cells, SRAMs and delay line are filled
 
-- **WHEN** run `45365266924`'s DEF is streamed
+- **WHEN** the reference run's DEF is streamed
 - **THEN** no instance of a standard cell, an `RM_IHPSG13_1P_*` SRAM or `delay_line_D4_O1_6P000` refers to an empty cell
+
+#### Scenario: Pad ring is filled
+
+- **WHEN** the reference run's DEF is streamed
+- **THEN** every `sg13g2_IOPad*`, `sg13g2_Corner`, `sg13g2_Filler*` and bondpad instance refers to a cell with geometry from its library GDS, and the bondpads carry the top-level pin labels
 
 ### Requirement: Merged macros cannot replace the design's cells
 
@@ -50,14 +55,20 @@ When a macro GDS is merged, a sub-cell of that macro whose name matches a cell a
 - **WHEN** both are merged
 - **THEN** each SRAM keeps its own version of that sub-cell
 
-### Requirement: Empty instantiated cells fail the stream except allowed IO cells
+### Requirement: Empty instantiated cells fail the stream
 
-The stream SHALL fail if any cell the DEF instantiates is empty, except cells on an explicit IO allow-list (the pre-release IO cells, which have no public GDS). It SHALL log the empty allowed cells and their instance count. Empty sub-cells inside a macro's GDS SHALL NOT fail it.
+The stream SHALL fail if any cell the DEF instantiates is empty, IO cells, corners, IO fillers and bondpads included. The IO allow-list SHALL be empty by default. The stream SHALL still log the allow-list and the count of empty allowed instances, which is zero by default. Empty sub-cells inside a macro's GDS SHALL NOT fail it.
+
+#### Scenario: Pad ring has geometry
+
+- **WHEN** the reference run's DEF is streamed
+- **THEN** every `sg13g2_io` cell and bondpad instance refers to a cell with geometry, the log reports zero empty allowed instances, and the stream succeeds
 
 #### Scenario: IO pads without GDS
 
-- **WHEN** the DEF is streamed with the pinned PDK
-- **THEN** the IO cells (`ixc013_*`, `vddpad`, `gndpad`, `vddcore`, `gndcore`, `corner`, `filler*u`, `power_cut*`) are empty, the log lists them with their instance count, and the stream succeeds
+- **GIVEN** the IO library's GDS has not been fetched
+- **WHEN** the DEF is streamed
+- **THEN** the stream exits non-zero, and the log names the empty IO cells or the missing GDS file
 
 #### Scenario: A standard cell has no GDS
 
@@ -96,13 +107,13 @@ Routing, via and pin shapes SHALL be written on the PDK's drawing layers for the
 
 ### Requirement: KLayout tech pinned apart from the PDK views
 
-The flow SHALL take IHP's KLayout DRC runner, rule decks and seal-ring PCell code from one pinned IHP-Open-PDK commit, fetched into a git-ignored directory by a single command. It SHALL NOT change the PDK commit that the standard-cell, SRAM, IO and technology views come from. The fetch SHALL be idempotent and SHALL fail if the fetched commit is not the pinned one.
+The flow SHALL take IHP's KLayout DRC runner, rule decks, seal-ring PCell code and the `sg13g2_io` GDS from one pinned IHP-Open-PDK commit, fetched into a git-ignored directory by a single command. It SHALL NOT change the PDK submodule commit that the standard-cell, SRAM and technology views come from. The fetch SHALL be idempotent and SHALL fail if the fetched commit is not the pinned one.
 
 #### Scenario: First fetch
 
 - **GIVEN** a fresh checkout
 - **WHEN** the KLayout tech command runs
-- **THEN** the pinned commit's `run_drc.py`, rule decks and seal-ring code are present, and the PDK submodule's commit is unchanged
+- **THEN** the pinned commit's `run_drc.py`, rule decks, seal-ring code and `sg13g2_io` GDS are present, and the PDK submodule's commit is unchanged
 
 #### Scenario: Fetch again
 
@@ -142,13 +153,20 @@ The flow SHALL provide one command that runs IHP's minimum DRC rule set without 
 
 #### Scenario: Only shipped IP items
 
-- **GIVEN** the sealed GDS of P&R run `45365266924`
+- **GIVEN** the sealed GDS of the reference run
 - **WHEN** the DRC command runs
-- **THEN** every item falls under the waiver list (delay line `Pas.a`, `Pas.b`, `M2.a`, `forbidden.pemwind`), the summary reports zero non-waived items, and the command exits 0
+- **THEN** every item falls under the waiver list, the summary reports zero non-waived items, and the command exits 0
+
+#### Scenario: Pad ring items are waived per shipped cell
+
+- **GIVEN** a minimal-DRC item inside an `sg13g2_io` cell or the bondpad, as shipped
+- **WHEN** it is added to the waiver list
+- **THEN** the waiver names that cell and rule, and gives its reason and evidence, like the delay-line waivers
+- **AND** an item where two pad-ring cells abut, or between a pad-ring cell and top-level geometry, is not waived
 
 #### Scenario: Logo GDS passes like the sealed GDS
 
-- **GIVEN** the logo GDS of P&R run `45365266924`
+- **GIVEN** the logo GDS of the reference run
 - **WHEN** the DRC command runs on it
 - **THEN** the summary reports zero non-waived items, with the same waived rules and counts as on the sealed GDS
 
@@ -217,11 +235,11 @@ The flow SHALL provide one command that renders the logo GDS into images with on
 
 #### Scenario: Render of a routed run
 
-- **GIVEN** the logo GDS and the final DEF of P&R run `45365266924`
+- **GIVEN** the logo GDS and the final DEF of the reference run
 - **WHEN** the render command runs
-- **THEN** it writes the plain and the annotated images in PNG, JPEG and PDF, showing the whole sealed die with the logo, and the annotated image outlines and labels each configured module where the DEF places it
+- **THEN** it writes the plain and the annotated images in PNG, JPEG and PDF, showing the whole sealed die with the pad ring and the logo, and the annotated image outlines and labels each configured module where the DEF places it
 
 #### Scenario: Thesis figure
 
 - **WHEN** the change is complete
-- **THEN** the repository holds the plain and the annotated die render of run `45365266924`'s layout under `docs/figures/die/`, with the run and the commit they came from
+- **THEN** the repository holds the plain and the annotated die render of the reference run's layout under `docs/figures/die/`, with the run and the commit they came from, replacing the renders of run `45365266924`
