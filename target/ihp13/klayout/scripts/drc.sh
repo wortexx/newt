@@ -57,5 +57,5 @@ if [[ ${#reports[@]} -ne 1 ]]; then
     exit 2
 fi
 
-python3 "$scripts/drc_summary.py" --gds "$gds" --waivers "$waivers" \
+python3 "$scripts/drc_summary.py" --check minimal --gds "$gds" --waivers "$waivers" \
     --out "$run_dir/drc-summary.txt" "${reports[0]}"

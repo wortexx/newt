@@ -26,3 +26,4 @@ which
 inkscape
 potrace
 fonts-dejavu-core
+time

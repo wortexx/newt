@@ -2130,9 +2130,19 @@ Two facts set the staging:
 
 ### Stage D — Fill and full signoff DRC  *(unblocked: starts from Stage C's GDS, run `48740858196`)*
 
-- [ ] Metal + Activ fill (`filler.py`, or OpenROAD `density_fill`; the DEF reader in
-      `def2stream.py` already side-loads FILLS). Slow even for croc, so it runs on the VM.
-- [ ] `run_drc.py` full + antenna on the sealed, filled GDS. LVS is not in croc's flow either;
+Change [`fill-and-signoff-drc`](../openspec/changes/fill-and-signoff-drc/): fill and full DRC
+run on the finished GDS in their own dispatch-only lane, `signoff.yml`, not in `pnr.yml`.
+
+- [x] Metal + Activ fill: IHP's `filler.py` (not OpenROAD `density_fill`, which would fill before
+      seal and logo), three passes (Metal, TopMetal, ActGatP) on the logo GDS, `make fill`. Drawing
+      layers are checked unchanged. Slow even for croc, so it runs on the VM.
+- [x] `run_drc.py` full + antenna on the filled GDS, `make drc-full`: every rule table, `main`
+      (forbidden, pin, offgrid, angle, `sg13g2_maximal`), density and antenna as separate parts.
+      The net-based parts (`nwell`, `nbulay`, antenna) run under a time limit (8 h default) and
+      are recorded as timed out on reaching it. Waivers are scoped per check (`checks:`).
+- [ ] Signoff run on `48740858196`'s logo GDS (before its artifacts expire, about 2027-01-10):
+      fill runtimes and shape counts, per-part status, runtime and peak memory, counts by rule.
+      Every item waived with evidence or tracked in an issue. LVS is not in croc's flow either;
       adding it is its own item.
 
 ---

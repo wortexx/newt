@@ -65,6 +65,9 @@ check "unzip"        unzip -v
 # its exit status. iDMA 0.6's idma.mk sets SHELL := /bin/bash for the whole
 # make run, so `make ig-sw-all` now fails outright without it.
 check "sgdisk"       sgdisk --version
+# GNU time: the full DRC and fill (target/ihp13/klayout/scripts/measure.sh,
+# change fill-and-signoff-drc) record each part's peak memory with its %M.
+check "GNU time"     /usr/bin/time --version
 
 # KLayout streams the routed DEF to GDS (target/ihp13/klayout/, change
 # stream-final-gds). Pinned to the version IHP-Open-PDK pins (docker/all).

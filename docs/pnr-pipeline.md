@@ -597,6 +597,77 @@ make artwork GDS_DEF=...    # logo, then render
   JSON, geometry SVG, the render log and `render/`. The run summary gets a
   line from `artistic/scripts/artwork_summary_line.sh`.
 
+## Fill and full DRC (`target/ihp13/klayout/`, `.github/workflows/signoff.yml`)
+
+The finished GDS gets IHP's fill and the full DRC rule set
+(`docs/infra-plan.md` Phase 19 Stage D; change `fill-and-signoff-drc`).
+
+```bash
+make fill [FILL_GDS=...]    # logo GDS if present, else the sealed GDS; writes out/basilisk.filled.gds.gz
+make drc-full [DRC_FULL_JOBS=3] [DRC_NET_TIMEOUT=8h] [DRC_FULL_PARTS="nwell main"]
+```
+
+- **Fill.** `scripts/fill.sh` runs the KLayout tech's `scripts/filler.py`
+  three times, one layer group per pass: Metal (Metal1–Metal5), TopMetal
+  (TopMetal1–2), then ActGatP (Activ, GatPoly). The filler writes datatype 22
+  only, inside the seal ring (`EdgeSeal` holes), clear of existing metal and
+  of `*_nofill`/`NoMetFiller`, so it runs after seal and logo. A GDS without
+  `EdgeSeal` (39/0) is refused. After the last pass, `scripts/gds_stats.py`
+  checks that every non-fill layer has the same shape count as the input;
+  any difference fails the target. `out/fill/fill-summary.txt` gives each
+  pass's runtime, peak memory and fill shapes added per layer; the logs are
+  `out/fill/fill-<pass>.log`. The filler runs without `-n sg13g2` and without
+  `KLAYOUT_PATH`: the tech's autorun would load the PCell library, which needs
+  Python packages `newt-eda` does not have, and the macros need neither.
+- **Full DRC.** `scripts/drc_full.sh` runs `run_drc.py --run_mode=deep --mp=1`
+  once per part, each in `out/drc-full/<part>/`:
+  - every FEOL and BEOL rule table (`--table=<t>`; the names come from the
+    deck's files, so a new table joins without a list to edit);
+  - `main` (`--no_feol --no_beol --no_density`: forbidden, pin, offgrid and
+    angle, then the extra rules `sg13g2_maximal`);
+  - `density` (`--density_only`);
+  - the net-based parts last, each under `timeout -s KILL $(DRC_NET_TIMEOUT)`
+    (KILL: KLayout survives TERM, and would outlive `run_drc.py`):
+    the `nwell` and `nbulay` tables, the only ones that build chip-wide
+    connectivity, and `antenna` (`--antenna_only`).
+
+  At most `DRC_FULL_JOBS` parts run at a time; each holds the whole layout.
+  A part is `ok` when it leaves exactly one report and no Python exception
+  (`run_drc.py` exits 1 on any item, so its status is not used), `timeout`
+  when a net-based part hits its limit, else `failed`. `out/drc-full/parts.tsv`
+  lists status, seconds and peak RSS per part (`scripts/measure.sh`: GNU
+  `time`, else Python's rusage).
+- **Summary.** `drc_summary.py --check full --parts parts.tsv` writes
+  `out/drc-full/drc-summary.txt`: the parts table, then the per-rule table
+  of the minimal DRC, `waived: N`, `timed out: <parts>` and
+  `non-waived: N`. It exits 1 when a non-net-based part did not finish, an
+  item is not waived, or a waiver in scope names an unknown rule. A
+  timed-out net-based part alone does not fail it; the waiver rules it could
+  have defined are listed as "not checked (part timed out)".
+- **Waiver scope.** Each `drc-waivers.yaml` entry may carry
+  `checks: [minimal]`, `[full]` or both (the default). `make drc` passes
+  `--check minimal`, so a FEOL-only waiver such as the SRAMs' `Cnt.a` can
+  carry `checks: [full]` without tripping the minimal check's unknown-rule
+  guard. A full-check waiver for shipped IP needs the same rule reported on
+  that cell's own GDS checked alone. Items in a fill cell (`*_FILL_CELL`) or
+  in `basilisk_logo` are never waived.
+- **Lane.** `signoff.yml`, dispatch only, on the self-hosted VM. Inputs:
+  `pnr_run` (required), `gds` (`auto`, `logo`, `sealed`), `parts` (empty =
+  all, `none` = fill only, or a subset), `net_timeout_hours` (8), `drc_jobs`
+  (3), `filled_from` (an earlier signoff run whose filled GDS to reuse). It
+  downloads `basilisk-pnr-artwork` / `basilisk-pnr-drc` from that run and
+  fails before fill, naming the artifact, when it is missing or expired.
+  It uploads `basilisk-signoff` (filled GDS, `fill/`, `drc-full/`, 30 days)
+  whatever the outcome; the run summary comes from
+  `scripts/drc_full_summary_line.sh`. Like `pnr.yml` it starts the VM and its
+  stop job deallocates it only when no synth, P&R or other signoff run is
+  active; `pnr.yml`'s stop job and `vm-watchdog.yml` count signoff runs too.
+  The job ceiling is 48 h.
+- **Local test.** `klayout/test/make_testchip.sh` builds a 300 × 300 µm sealed
+  test chip (standard-cell rows, Metal1–Metal5 stubs, a TopMetal2 logo
+  stand-in) and an unsealed copy. Locally under amd64 emulation, fill takes
+  about 25 s per pass and each DRC part 35–45 s on it.
+
 ## Notes from real bring-up (task 2.4)
 
 - **A sibling workflow's checkout destroyed a finished run's checkpoints
