@@ -2,24 +2,30 @@
 
 The finished newt die: the routed Basilisk SoC with the SHA-3 (Keccak) CV-X-IF
 coprocessor and the Keccak MMIO accelerator, in IHP SG13G2, sealed, with the
-logo on TopMetal2.
+logo on TopMetal2, inside IHP's public `sg13g2_io` pad ring with `bondpad_70x70`
+bondpads (Phase 19 Stage C, change `public-io-ring`).
 
 | File | What |
 | --- | --- |
-| `basilisk_render.jpg` | Plain render of the whole sealed die (7,682 × 6,742 µm) with the logo |
+| `basilisk_render.jpg` | Plain render of the whole sealed die (7,562 × 6,622 µm) with the logo |
 | `basilisk_modules.jpg` | The same with module outlines and labels from the DEF |
 
-Both are 4,256 × 3,755 px, copied unchanged from the `basilisk-pnr-artwork`
+Both are 4,256 × 3,747 px, copied unchanged from the `basilisk-pnr-artwork`
 artifact of the run below. The PDFs and PNGs in that artifact (27-33 MB each)
 are left out.
 
 ## Where they come from
 
-- **Run:** P&R lane run `46542414273` on `main` at `1975163`, which resumed from
-  run `46252503144` (`main` at `488186b`) and redid only the `final` stage. The
-  logo stamp reads 2026-12-01 and `1975163`.
-- **Layout:** the DEF and sealed GDS of that run's `final` stage, rebuilt from
-  the routing checkpoint of run `46252503144`.
+- **Run:** P&R lane run `48446420637` on `public-io-ring` at `54a8dbe`, the
+  Stage C reference (task 7.1 of `public-io-ring`). It resumed from run
+  `48214832336` and redid only the `final` stage, with the finishing steps
+  (stream, seal, logo, minimal DRC, render). The logo stamp reads 2026-12-10
+  and `54a8dbe`.
+- **Layout:** the DEF and sealed GDS of that run's `final` stage, built from
+  the routing checkpoint of run `48214832336` (CTS through `drt`), whose
+  placement comes from run `47901066235`. The die is 7,478 × 6,538 µm, the
+  core the same as before the pad-ring change; the 42 µm seal margin gives
+  the 7,562 × 6,622 µm render.
 - **Tool:** [ArtistIC](https://github.com/pulp-platform/artistic) at `c744c4f0`
   (`ARTISTIC_REV` in `target/ihp13/artistic/artistic.mk`), configured by
   `target/ihp13/artistic/newt.toml`.
@@ -35,7 +41,7 @@ are left out.
 The simplest way is another lane run (`pnr.yml`, with `resume_from_run` and
 `resume_exclude=final`), which takes about 1 h 40 min and publishes the JPEGs in
 `basilisk-pnr-artwork`. Locally, in the `newt-eda` image (`./use-docker.sh`),
-with the two artifacts of run `46252503144` downloaded:
+with the two artifacts of run `48446420637` downloaded:
 
 ```bash
 mkdir -p target/ihp13/klayout/out
