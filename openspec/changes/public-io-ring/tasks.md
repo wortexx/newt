@@ -228,7 +228,7 @@ The cheap gates come first. Lint, unit and SoC simulation, and the OpenROAD tech
 
 - [x] 8.1 **[edit]** `openspec validate public-io-ring --strict` passes, and the fast lane (lint, sw, unit and SoC sim, coprocessor synth) is green on the PR. Verify: command output and the PR checks.
 
-  Done on `a2ead19` (2026-12-07): `Change 'public-io-ring' is valid`; PR #126's CI run 47785881774 passed lint, sw, sim-unit, sim-soc and synth-coproc. Recheck after the 7.2–7.4 edits.
+  Done on `a2ead19` (2026-12-07): `Change 'public-io-ring' is valid`; PR #126's CI run 47785881774 passed lint, sw, sim-unit, sim-soc and synth-coproc. Rechecked on `aa3ec59` (2026-12-11, after 7.2–7.4): `Change 'public-io-ring' is valid`; CI run 48697021849 passed the same five jobs.
 
 ## Workflow follow-up
 
