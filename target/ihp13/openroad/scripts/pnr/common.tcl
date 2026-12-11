@@ -337,6 +337,30 @@ if { $pnr_cts_build > 1 && !$pnr_cts_rebuild } {
     error "PNR_CTS_BUILD=$pnr_cts_build, but the rebuild is off (PNR_CTS_CLUSTERING_EXPONENT set, or PNR_CTS_REBUILD_EXPONENT=off)"
 }
 
+# Timing-driven global routing (public-io-ring 7.1): grt passes
+# PNR_GRT_CRITICAL_NETS as `global_route -critical_nets_percentage`, the
+# share of nets with the worst slack that its congestion iterations route
+# first. Empty or unset: not passed (OpenROAD's default, 10; a run with
+# 10 routes bit-identically to one without, public-io-ring 7.1).
+set pnr_grt_critical_nets [pnr_env_trim PNR_GRT_CRITICAL_NETS]
+if { $pnr_grt_critical_nets ne ""
+     && (![string is integer -strict $pnr_grt_critical_nets]
+         || $pnr_grt_critical_nets < 0 || $pnr_grt_critical_nets > 100) } {
+    error "PNR_GRT_CRITICAL_NETS='$pnr_grt_critical_nets' is not a percentage: use an integer 0-100, or empty for OpenROAD's default"
+}
+
+# PNR_GRT_RESISTANCE_AWARE: a percentage (0-100] turns on global_route's
+# -resistance_aware (FastRoute's resistance-aware layer assignment and 3D
+# routing, "not ready for production" in OpenROAD's README) for that share
+# of the worst-slack nets (-res_aware_nets_percentage; OpenROAD's default
+# with the flag is 15). Empty or unset: off.
+set pnr_grt_resistance_aware [pnr_env_trim PNR_GRT_RESISTANCE_AWARE]
+if { $pnr_grt_resistance_aware ne ""
+     && (![string is double -strict $pnr_grt_resistance_aware]
+         || $pnr_grt_resistance_aware <= 0 || $pnr_grt_resistance_aware > 100) } {
+    error "PNR_GRT_RESISTANCE_AWARE='$pnr_grt_resistance_aware' is not a percentage: use a number in (0, 100], or empty for off"
+}
+
 # OpenROAD's per-process default is 1 thread (`threads_ = 1` in
 # OpenRoad.cc), and set_thread_count is what feeds STA and the global
 # router their thread budgets. chip.tcl set this once globally (line 93)
@@ -376,6 +400,7 @@ set_thread_count $threads
 # -----------------------------------------------------------------------
 proc pnr_init_tech {} {
     global openroad_dir pdk_dir dont_use_cells ctsBuf ctsBufRoot iocorner iofill
+    global iosite iocornersite bondPadCell
     source ${openroad_dir}/scripts/init_tech.tcl
 }
 
@@ -422,8 +447,63 @@ proc pnr_read_constraints {} {
 # exactly the subset chip.tcl would have had active at that point; see the
 # per-stage comments for which subset that is.
 # -----------------------------------------------------------------------
+# Only the IO cells' own `pad` pins: since public-io-ring every pad also
+# has a bondpad_70x70 with a `pad` pin, and on the supply pads that pin is
+# on VDD/VSS/VDDIO/VSSIO, so `*/pad` made the supply nets dont-touch and
+# repair_tie failed (ODB-0372, run 46948950059). The IO-cell pins give the
+# 68 signal-pad nets, the same set `*/pad` gave with the old pad library.
 proc pnr_set_pad_dont_touch {} {
-    set_dont_touch [get_nets -of_objects [get_pins */PAD]]
+    set_dont_touch [get_nets -of_objects [get_pins -of_objects \
+        [get_cells -filter "ref_name =~ sg13g2_IOPad*"] -filter "name == pad"]]
+}
+
+# pnr_detach_bondpads / pnr_attach_bondpads: place_bondpad connects each
+# bondpad's `pad` pin to its IO cell's pad net, so every signal port net has
+# a second load that leads nowhere. CTS latency balancing takes the one on a
+# clock port net for a sink and tries to put delay buffers in front of it,
+# which fails on the dont-touch pad net (ODB-0372 on IO_BOND_pad_clk.i_pad,
+# run 46972497796) and would put a buffer between a port and its bondpad
+# anyway. cts.tcl detaches the signal bondpads for clock_tree_synthesis only
+# and attaches them again right after, so the trees are built as before the
+# bondpads existed. Supply bondpads are left alone. Returns {iterm net}
+# pairs; attach errors if a pair's pin is not where it was left.
+proc pnr_detach_bondpads {} {
+    set pairs {}
+    foreach inst [[ord::get_db_block] getInsts] {
+        if { [[$inst getMaster] getName] ne "bondpad_70x70" } { continue }
+        foreach iterm [$inst getITerms] {
+            set net [$iterm getNet]
+            # Not `ne SIGNAL`: by dpl the clock port nets are typed CLOCK, and
+            # that filter left clk_i's bondpad on (run 47000968607).
+            if { $net eq "NULL" || [$net getSigType] in {POWER GROUND} } { continue }
+            set dt [$net isDoNotTouch]
+            $net setDoNotTouch 0
+            $iterm disconnect
+            $net setDoNotTouch $dt
+            lappend pairs [list $iterm $net]
+        }
+    }
+    utl::report "Bondpads detached for CTS: [llength $pairs]"
+    set pads [llength [lsearch -all -inline [lmap i [[ord::get_db_block] getInsts] {[$i getMaster] getName}] sg13g2_IOPad*]]
+    set supply [llength [lsearch -all -inline -regexp [lmap i [[ord::get_db_block] getInsts] {[$i getMaster] getName}] {^sg13g2_IOPad(Vdd|Vss|IOVdd|IOVss)$}]]
+    if { [llength $pairs] != $pads - $supply } {
+        error "detached [llength $pairs] bondpads, expected one per signal pad ([expr {$pads - $supply}])"
+    }
+    return $pairs
+}
+
+proc pnr_attach_bondpads { pairs } {
+    foreach pair $pairs {
+        lassign $pair iterm net
+        if { [$iterm getNet] ne "NULL" } {
+            error "bondpad pin [[$iterm getInst] getName]/[[$iterm getMTerm] getName] is on [[$iterm getNet] getName], expected unconnected"
+        }
+        set dt [$net isDoNotTouch]
+        $net setDoNotTouch 0
+        $iterm connect $net
+        $net setDoNotTouch $dt
+    }
+    utl::report "Bondpads attached again after CTS: [llength $pairs]"
 }
 
 proc pnr_set_clock_dont_touch {} {
@@ -456,7 +536,84 @@ proc pnr_apply_routing_layers {} {
     set_global_routing_layer_adjustment TopMetal1 0.20
     utl::report "Global routing layer adjustment: Metal2 $pnr_grt_metal2_adjust, Metal3 0.30, TopMetal1 0.20"
     pnr_apply_sram_metal5_adjustment
+    pnr_block_bondpad_strip
     set_routing_layers -signal Metal2-TopMetal1 -clock Metal2-TopMetal1
+}
+
+# pnr_block_bondpad_strip: routing obstructions on Metal1-TopMetal1 over the
+# bondpad strip between the IO cells and the die edge, except under the
+# bondpads themselves (their pad pins abut the IO cells' pad pins). The strip
+# holds nothing but the bondpads, so its gaps were free routing space next to
+# a pad row of zero capacity: on run 47004891027 global routing ran 1,624
+# guides along the south strip's gaps, crossing the pad row as overflow, and
+# detailed routing ended with 3,345 markers there (0 on 45365266924, whose
+# pads reached the die edge). The obstructions are saved with each
+# checkpoint, so the proc adds only those not already present.
+proc pnr_block_bondpad_strip {} {
+    set block [ord::get_db_block]
+    set tech [[ord::get_db] getTech]
+    set die [$block getDieArea]
+    set dx0 [$die xMin]; set dy0 [$die yMin]; set dx1 [$die xMax]; set dy1 [$die yMax]
+    # bondpad intervals along each edge, and the strip depth
+    foreach e {S N W E} { set iv($e) {} }
+    set depth 0
+    foreach inst [$block getInsts] {
+        if { [[$inst getMaster] getName] ne "bondpad_70x70" } { continue }
+        set b [$inst getBBox]
+        if { [$b yMin] == $dy0 } {
+            lappend iv(S) [list [$b xMin] [$b xMax]]; set d [expr {[$b yMax] - $dy0}]
+        } elseif { [$b yMax] == $dy1 } {
+            lappend iv(N) [list [$b xMin] [$b xMax]]; set d [expr {$dy1 - [$b yMin]}]
+        } elseif { [$b xMin] == $dx0 } {
+            lappend iv(W) [list [$b yMin] [$b yMax]]; set d [expr {[$b xMax] - $dx0}]
+        } elseif { [$b xMax] == $dx1 } {
+            lappend iv(E) [list [$b yMin] [$b yMax]]; set d [expr {$dx1 - [$b xMin]}]
+        } else {
+            error "Bondpad strip: [$inst getName] does not touch the die edge"
+        }
+        if { $depth != 0 && $d != $depth } {
+            error "Bondpad strip: [$inst getName] is [expr {$d / double([$block getDbUnitsPerMicron])}] um deep, others $depth dbu"
+        }
+        set depth $d
+    }
+    if { $depth == 0 } {
+        utl::report "Bondpad strip: no bondpads, nothing blocked"
+        return
+    }
+    # gaps between the bondpads along each edge, as die rectangles
+    set rects {}
+    foreach e {S N W E} {
+        if { $e in {S N} } { set lo $dx0; set hi $dx1 } else { set lo $dy0; set hi $dy1 }
+        set pos $lo
+        foreach i [concat [lsort -integer -index 0 $iv($e)] [list [list $hi $hi]]] {
+            lassign $i a b
+            if { $a > $pos } {
+                switch $e {
+                    S { lappend rects [list $pos $dy0 $a [expr {$dy0 + $depth}]] }
+                    N { lappend rects [list $pos [expr {$dy1 - $depth}] $a $dy1] }
+                    W { lappend rects [list $dx0 $pos [expr {$dx0 + $depth}] $a] }
+                    E { lappend rects [list [expr {$dx1 - $depth}] $pos $dx1 $a] }
+                }
+            }
+            if { $b > $pos } { set pos $b }
+        }
+    }
+    set have [dict create]
+    foreach obs [$block getObstructions] {
+        set b [$obs getBBox]
+        dict set have [list [[$b getTechLayer] getName] [$b xMin] [$b yMin] [$b xMax] [$b yMax]] 1
+    }
+    set added 0
+    set kept 0
+    foreach lname {Metal1 Metal2 Metal3 Metal4 Metal5 TopMetal1} {
+        set layer [$tech findLayer $lname]
+        foreach r $rects {
+            if { [dict exists $have [concat $lname $r]] } { incr kept; continue }
+            odb::dbObstruction_create $block $layer {*}$r
+            incr added
+        }
+    }
+    utl::report "Bondpad strip: [llength $rects] gaps on 6 layers ([expr {$depth / double([$block getDbUnitsPerMicron])}] um deep), $added obstructions added, $kept already present"
 }
 
 # Metal5 hold-back over every SRAM (pnr_grt_sram_metal5_adjust, default 0.55;

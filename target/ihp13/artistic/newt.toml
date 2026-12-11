@@ -41,8 +41,9 @@ dither = "threshold"
 
 [render]
 input = "@LOGO_GDS@"
-# The sealed die is 7,682 x 6,742 um.
-resolution = [4096, 3595]
+# The sealed die is 7,562 x 6,622 um (public-io-ring: the pad ring is 60 um
+# shallower per side; 7,682 x 6,742 um before).
+resolution = [4096, 3587]
 max_px_tile = 4096
 overrender = 2
 layers = "routing"

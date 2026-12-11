@@ -100,7 +100,8 @@ make synth-all
 make backend-all
 
 # GDS: stream the routed DEF to target/ihp13/klayout/out/basilisk.gds.gz
-# (minutes; any DEF via GDS_DEF=..., IO pads stream empty - docs/pnr-pipeline.md)
+# (minutes; any DEF via GDS_DEF=...). Fetches the pinned IHP checkout first
+# (drc-tech) for the sg13g2_io GDS; an empty cell fails it - docs/pnr-pipeline.md
 make gds
 
 # seal + minimal DRC of that GDS: IHP's seal ring, then run_drc.py without FEOL

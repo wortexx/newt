@@ -8,9 +8,10 @@
 #   make gds                         # the flow's own openroad/out/basilisk.final.def
 #   make gds GDS_DEF=/path/to/basilisk.final.def   # e.g. a P&R lane artifact
 #
-# Writes out/$(PROJ_NAME).gds.gz and out/$(PROJ_NAME).stream.log here. The IO
-# pads stream empty: the pinned PDK has their LEF but no GDS (Phase 19 Stage C
-# replaces them).
+# Writes out/$(PROJ_NAME).gds.gz and out/$(PROJ_NAME).stream.log here. Every
+# cell has geometry, the pad ring included (Phase 19 Stage C, change
+# public-io-ring): the IO library's GDS comes with `make drc-tech`, which the
+# stream runs first.
 #
 # Stage B, change seal-and-drc-gds: seal ring and minimal DRC with IHP's
 # KLayout tech from a newer IHP-Open-PDK commit (the PDK submodule's views stay).
@@ -41,20 +42,25 @@ GDS_SRAMS       := 64x64 256x48 256x64 512x64 1024x64 2048x64
 GDS_LEFS := \
 	$(GDS_PDK_REF)/sg13g2_stdcell/lef/sg13g2_tech.lef \
 	$(GDS_PDK_REF)/sg13g2_stdcell/lef/sg13g2_stdcell.lef \
-	$(TARGET_DIR)/pdk/future/sg13g2_iocell/sg13g2_iocell.lef \
+	$(TARGET_DIR)/pdk/sg13g2_io/lef/sg13g2_io.lef \
+	$(TARGET_DIR)/pdk/bondpad/lef/bondpad_70x70.lef \
 	$(foreach s,$(GDS_SRAMS),$(GDS_PDK_REF)/sg13g2_sram/lef/RM_IHPSG13_1P_$(s)_c2_bm_bist.lef) \
 	$(GDS_DLYLINE_DIR)/delay_line_D4_O1_6P000.abst.lef
 
 # Every placeable cell's geometry. All SRAM sizes: one the DEF does not use
 # costs about a second and is dropped as an unused top cell.
-GDS_GDS := \
+# Recursive (=): IO_GDS, the fetched IO library GDS, is defined further down.
+GDS_GDS = \
 	$(GDS_PDK_REF)/sg13g2_stdcell/gds/sg13g2_stdcell.gds \
 	$(GDS_DLYLINE_DIR)/delay_line_D4_O1_6P000.gds \
-	$(foreach s,$(GDS_SRAMS),$(GDS_PDK_REF)/sg13g2_sram/gds/RM_IHPSG13_1P_$(s)_c2_bm_bist.gds)
+	$(foreach s,$(GDS_SRAMS),$(GDS_PDK_REF)/sg13g2_sram/gds/RM_IHPSG13_1P_$(s)_c2_bm_bist.gds) \
+	$(IO_GDS) \
+	$(TARGET_DIR)/pdk/bondpad/gds/bondpad_70x70.gds
 
-# Cells allowed to stream empty: the pre-release IO library's cells (every
-# MACRO in sg13g2_iocell.lef), by exact name. Anything else empty fails.
-GDS_IO_ALLOW := corner|filler1u|filler2u|filler4u|filler10u|gndcore|gndpad|vddcore|vddpad|ixc013_b16m|ixc013_b16mpdn|ixc013_b16mpup|ixc013_i16x|power_cut4u|power_cut60u
+# Cells allowed to stream empty, by exact-name regex. Empty since the pad ring
+# moved to sg13g2_io (change public-io-ring): every instantiated cell, IO cells
+# and bondpads included, must have geometry. Kept, and logged, for debugging.
+GDS_IO_ALLOW ?=
 
 # IHP's KLayout tech (run_drc.py, rule decks, seal-ring PCell code), pinned
 # apart from the PDK submodule (design D1). IHP-Open-PDK main, 2026-11-10.
@@ -62,6 +68,11 @@ IHP_KLAYOUT_REPO ?= https://github.com/IHP-GmbH/IHP-Open-PDK.git
 IHP_KLAYOUT_REV  := e73adb4045731ddec21634146d536380057f6a26
 IHP_KLAYOUT_ROOT ?= $(KLAYOUT_DIR)/klayout-tech
 IHP_KLAYOUT      := $(IHP_KLAYOUT_ROOT)/ihp-sg13g2/libs.tech/klayout
+# The pad ring's IO library comes from the same commit (change public-io-ring,
+# design D3): its LEF/Liberty/Verilog are committed under pdk/sg13g2_io (the
+# fetch checks them against the commit), its GDS is fetched with the tech.
+IO_VIEWS_DIR     := $(TARGET_DIR)/pdk/sg13g2_io
+IO_GDS           := $(IHP_KLAYOUT_ROOT)/ihp-sg13g2/libs.ref/sg13g2_io/gds/sg13g2_io.gds
 
 # Seal ring around the DEF's die area plus SEAL_MARGIN um per side (croc's 42).
 SEAL_MARGIN ?= 42
@@ -81,7 +92,7 @@ DRC_WAIVERS ?= $(KLAYOUT_DIR)/drc-waivers.yaml
 DRC_GDS     ?= $(SEAL_OUT)
 DRC_TOP     ?= $(TOP_DESIGN)_sealed
 
-gds:
+gds: drc-tech
 	@test -f "$(GDS_DEF)" || { echo "ERROR: DEF not found: $(GDS_DEF) (set GDS_DEF=...)" >&2; exit 1; }
 	mkdir -p $(GDS_OUT_DIR)
 	rm -f $(GDS_OUT)
@@ -101,7 +112,7 @@ gds-clean:
 	rm -f $(GDS_OUT) $(GDS_LOG)
 
 drc-tech:
-	$(KLAYOUT_DIR)/scripts/fetch_klayout_tech.sh "$(IHP_KLAYOUT_ROOT)" "$(IHP_KLAYOUT_REPO)" "$(IHP_KLAYOUT_REV)"
+	$(KLAYOUT_DIR)/scripts/fetch_klayout_tech.sh "$(IHP_KLAYOUT_ROOT)" "$(IHP_KLAYOUT_REPO)" "$(IHP_KLAYOUT_REV)" "$(IO_VIEWS_DIR)"
 
 seal: drc-tech
 	@test -f "$(GDS_OUT)" || { echo "ERROR: streamed GDS not found: $(GDS_OUT) (run make gds)" >&2; exit 1; }

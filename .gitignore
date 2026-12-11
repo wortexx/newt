@@ -29,6 +29,7 @@ target/ihp13/openroad/reports/
 # target/verilator
 target/verilator/build/
 target/verilator/obj_dir/
+target/verilator/obj_dir_*/
 # CVA6's tracer writes here when the model is run from the repo root
 /trace_hart_*.dasm
 

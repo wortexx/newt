@@ -29,11 +29,11 @@ if { ![info exists ::env(HYPER_CONF)] || $::env(HYPER_CONF) ne "NO_HYPERBUS"} {
     set mux_out [get_name $mux]/$MUX_OUT_PIN
     set mux_ctrl [get_name $mux]/$MUX_CONTROL_PIN
     set pad [get_name [get_fanout -from $mux_out -only_cells -endpoints_only]]
-    unset_path_exceptions -from clk_i -through $mux_ctrl -through $mux_out -to $pad/DIN
+    unset_path_exceptions -from clk_i -through $mux_ctrl -through $mux_out -to [expect_objs 1 [get_pins $pad/c2p] "Hyperbus mux pad c2p (post-CTS)"]
   }
 
   set mux_out $HYP_DDR_RWDS_MUX/$MUX_OUT_PIN
   set mux_ctrl $HYP_DDR_RWDS_MUX/$MUX_CONTROL_PIN
   set pad [get_name [get_fanout -from $mux_out -only_cells -endpoints_only]]
-  unset_path_exceptions -from clk_i -through $mux_ctrl -through $mux_out -to $pad/DIN
+  unset_path_exceptions -from clk_i -through $mux_ctrl -through $mux_out -to [expect_objs 1 [get_pins $pad/c2p] "Hyperbus mux pad c2p (post-CTS)"]
 }

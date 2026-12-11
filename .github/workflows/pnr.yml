@@ -37,7 +37,7 @@ on:
         required: false
         default: ''
       stop_after:
-        description: 'Stage name after which the driver stops (empty = run through the full flow; does not change the grt success gate)'
+        description: 'Stage name after which the driver stops (empty = run through the full flow). A stop before grt passes only if every stage so far did, and the summary marks it as not a full-flow result'
         required: false
         default: ''
       gpl_density:
@@ -94,6 +94,18 @@ on:
         default: ''
       cell_pad_sites:
         description: 'Free sites kept on each side of every standard cell, gpl through legalization (empty = the default in scripts/pnr/common.tcl, 0 = no padding)'
+        required: false
+        default: ''
+      cts_clustering_exponent:
+        description: 'CTS sink-clustering exponent, a positive integer; setting it fixes the tree and turns off the deep-tree rebuild (empty = OpenROAD''s default 4, with the rebuild at exponent 3 if the tree comes out deep)'
+        required: false
+        default: ''
+      grt_critical_nets:
+        description: 'Percentage (0-100) of worst-slack nets that global routing routes first in its congestion iterations (empty = not passed, OpenROAD''s default 10)'
+        required: false
+        default: ''
+      grt_resistance_aware:
+        description: 'Percentage (0-100] of worst-slack nets that global routing routes resistance-aware, i.e. -resistance_aware -res_aware_nets_percentage <n> (empty = off; OpenROAD''s own default with the flag is 15)'
         required: false
         default: ''
   push:
@@ -685,8 +697,10 @@ jobs:
         # had to (design D2). PNR_GATE is deliberately not exposed the same
         # way: it stays fixed at `grt`, so a dispatch can never redefine
         # what "success" means for a run whose artifacts and status log
-        # look like any other - a slice that stops before the gate still
-        # exits non-zero, which is the honest verdict.
+        # look like any other. A slice that stop_after ends before the gate
+        # exits 0 when every stage so far passed, but its status row reads
+        # `stop-after` and the stage-status summary says the gate was not
+        # reached (pass-deliberate-early-stops); a failure still exits 1.
         #
         # PNR_GPL_DENSITY / PNR_GPL_KEEP_RESIZE / PNR_DIE_SCALE: the
         # gpl_density, gpl_keep_resize and die_scale dispatch inputs, empty by
@@ -737,7 +751,18 @@ jobs:
         # default (common.tcl's 0, no padding). Applied from gpl on, so with
         # resume_from_run exclude gpl2 and every later checkpoint
         # (drc-clean-pnr D8). dpl's and cts's gated legality checks cover it.
-        run: PNR_GPL_DENSITY=${{ github.event.inputs.gpl_density || '' }} PNR_GPL_KEEP_RESIZE=${{ github.event.inputs.gpl_keep_resize || '' }} PNR_DIE_SCALE=${{ github.event.inputs.die_scale || '' }} PNR_DPL_LEGALIZER=${{ github.event.inputs.dpl_legalizer || '' }} PNR_DPL_MAX_DISPLACEMENT="${{ github.event.inputs.dpl_max_displacement || '' }}" PNR_TIMEOUT_GRT=57600 PNR_TIMEOUT_GRT_REPAIR=57600 PNR_SKIP_GRT_REPAIR=${{ github.event.inputs.skip_grt_repair || '1' }} PNR_TIMEOUT_ANT=14400 PNR_SKIP_ANTENNA_REPAIR=${{ github.event.inputs.antenna_repair == 'skip' && '1' || '0' }} PNR_ANTENNA_REPAIR_MODE=${{ github.event.inputs.antenna_repair == '1' && 'full' || 'jumper' }} PNR_DRT_END_ITER=${{ github.event.inputs.drt_end_iter || '28' }} PNR_TIMEOUT_DRT=86400 PNR_STOP_AFTER=${{ github.event.inputs.stop_after || '' }} PNR_GRT_METAL2_ADJUST=${{ github.event.inputs.grt_metal2_adjust || '' }} PNR_GRT_SRAM_METAL5_ADJUST=${{ github.event.inputs.sram_metal5_adjust || '' }} PNR_GRT_SRAM_END_METAL5_ADJUST=${{ github.event.inputs.sram_end_metal5_adjust || '' }} PNR_GRT_SRAM_END_SIDES=${{ github.event.inputs.sram_end_sides || '' }} PNR_PDN_REPAIR_CHANNELS=${{ github.event.inputs.pdn_repair_channels || '' }} PNR_CELL_PAD_SITES=${{ github.event.inputs.cell_pad_sites || '' }} make -C target/ihp13/openroad -f openroad.mk run-pnr PROJ_NAME=basilisk
+        #
+        # PNR_CTS_CLUSTERING_EXPONENT: the cts_clustering_exponent dispatch
+        # input, empty by default (OpenROAD's exponent, with common.tcl's
+        # deep-tree rebuild). Applied by cts, so with resume_from_run exclude
+        # cts and every later checkpoint (public-io-ring 7.1: exponent 2 gives
+        # the 11-level clk_sys tree on the public-ring placement).
+        #
+        # PNR_GRT_CRITICAL_NETS: the grt_critical_nets dispatch input, empty
+        # by default (not passed). Applied by grt, so with resume_from_run
+        # exclude grt and every later checkpoint. PNR_GRT_RESISTANCE_AWARE
+        # (grt_resistance_aware, empty = off) likewise.
+        run: PNR_GPL_DENSITY=${{ github.event.inputs.gpl_density || '' }} PNR_GPL_KEEP_RESIZE=${{ github.event.inputs.gpl_keep_resize || '' }} PNR_DIE_SCALE=${{ github.event.inputs.die_scale || '' }} PNR_DPL_LEGALIZER=${{ github.event.inputs.dpl_legalizer || '' }} PNR_DPL_MAX_DISPLACEMENT="${{ github.event.inputs.dpl_max_displacement || '' }}" PNR_TIMEOUT_GRT=57600 PNR_TIMEOUT_GRT_REPAIR=57600 PNR_SKIP_GRT_REPAIR=${{ github.event.inputs.skip_grt_repair || '1' }} PNR_TIMEOUT_ANT=14400 PNR_SKIP_ANTENNA_REPAIR=${{ github.event.inputs.antenna_repair == 'skip' && '1' || '0' }} PNR_ANTENNA_REPAIR_MODE=${{ github.event.inputs.antenna_repair == '1' && 'full' || 'jumper' }} PNR_DRT_END_ITER=${{ github.event.inputs.drt_end_iter || '28' }} PNR_TIMEOUT_DRT=86400 PNR_STOP_AFTER=${{ github.event.inputs.stop_after || '' }} PNR_GRT_METAL2_ADJUST=${{ github.event.inputs.grt_metal2_adjust || '' }} PNR_GRT_SRAM_METAL5_ADJUST=${{ github.event.inputs.sram_metal5_adjust || '' }} PNR_GRT_SRAM_END_METAL5_ADJUST=${{ github.event.inputs.sram_end_metal5_adjust || '' }} PNR_GRT_SRAM_END_SIDES=${{ github.event.inputs.sram_end_sides || '' }} PNR_PDN_REPAIR_CHANNELS=${{ github.event.inputs.pdn_repair_channels || '' }} PNR_CELL_PAD_SITES=${{ github.event.inputs.cell_pad_sites || '' }} PNR_CTS_CLUSTERING_EXPONENT=${{ github.event.inputs.cts_clustering_exponent || '' }} PNR_GRT_CRITICAL_NETS=${{ github.event.inputs.grt_critical_nets || '' }} PNR_GRT_RESISTANCE_AWARE=${{ github.event.inputs.grt_resistance_aware || '' }} make -C target/ihp13/openroad -f openroad.mk run-pnr PROJ_NAME=basilisk
 
       # Move the checkpoints out of the shared workspace before this job
       # releases the runner. This is the whole fix for the collision that
@@ -918,6 +943,15 @@ jobs:
             else
               echo "| (none) | no status log found | run_pnr.sh may not have started |"
             fi
+            # A deliberate stop before the gate exits 0 (run_pnr.sh,
+            # pass-deliberate-early-stops): say plainly that it is a slice.
+            # The stages listed are the ones before grt, the fixed gate.
+            stopped="$(awk '$2 == "stop-after" { print $1; exit }' "$STATUS_LOG" 2>/dev/null)"
+            case "$stopped" in
+              floorplan|pre_place|gpl|dpl|cts)
+                echo
+                echo "**Stopped early:** \`stop_after=$stopped\` ended the run after \`$stopped\`. The success gate (\`grt\`) was not reached, so a green run here means only that every stage through \`$stopped\` passed, not a full-flow result." ;;
+            esac
             # The router's own violation counts (drc-clean-pnr design D2):
             # run_pnr.sh's report_drt_outcome puts a `drt-violations` row
             # right under drt's own in the table above, and the per-iteration

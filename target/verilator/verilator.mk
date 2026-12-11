@@ -13,8 +13,12 @@
 VERILATOR      ?= verilator
 VERILATOR_DIR  := $(realpath $(dir $(realpath $(lastword $(MAKEFILE_LIST)))))
 VERILATOR_BUILD:= $(VERILATOR_DIR)/build
-VERILATOR_OBJ  := $(VERILATOR_DIR)/obj_dir
-VERILATOR_TOP  := newt_verilator_top
+# The harness: newt_verilator_top wraps iguana_soc; newt_verilator_chip_top
+# wraps the padded iguana_chip with the sg13g2_io pad models and board pulls
+# (change public-io-ring; `make ig-sim-verilator-chip`). Each top builds into
+# its own object directory and file list.
+VERILATOR_TOP  ?= newt_verilator_top
+VERILATOR_OBJ  := $(VERILATOR_DIR)/obj_dir$(if $(filter-out newt_verilator_top,$(VERILATOR_TOP)),_$(VERILATOR_TOP))
 
 # Bender target set for the Verilator lane: RTL + IHP13 tech wrappers, no
 # `simulation`/`test` targets. Those targets also gate Cheshire's own vendor
@@ -40,9 +44,9 @@ VERILATOR_IHP13_SIM_MODELS := \
   $(IG_ROOT)/target/ihp13/pdk/ihp-sg13g2/ihp-sg13g2/libs.ref/sg13g2_sram/verilog/RM_IHPSG13_1P_512x64_c2_bm_bist.v \
   $(IG_ROOT)/target/ihp13/pdk/ihp-sg13g2/ihp-sg13g2/libs.ref/sg13g2_sram/verilog/RM_IHPSG13_1P_1024x64_c2_bm_bist.v \
   $(IG_ROOT)/target/ihp13/pdk/ihp-sg13g2/ihp-sg13g2/libs.ref/sg13g2_sram/verilog/RM_IHPSG13_1P_2048x64_c2_bm_bist.v \
-  $(IG_ROOT)/target/ihp13/pdk/future/sg13g2_iocell/sg13g2_iocell.behav.sv
+  $(IG_ROOT)/target/ihp13/pdk/sg13g2_io/verilog/sg13g2_io.v
 
-VERILATOR_FLIST := $(VERILATOR_BUILD)/flist.verilator.f
+VERILATOR_FLIST := $(VERILATOR_BUILD)/flist.verilator$(if $(filter-out newt_verilator_top,$(VERILATOR_TOP)),.$(VERILATOR_TOP)).f
 
 # Files pulled in by Bender's default (untargeted) source lists that this
 # design never instantiates and that Verilator cannot parse at all - not a
@@ -123,7 +127,7 @@ $(VERILATOR_MODEL): $(VERILATOR_FLIST) $(VERILATOR_TB_SRCS) $(IG_CVA6_PKG_FILE)
 	$(VERILATOR) --cc --exe --build --timing -Wno-fatal \
 		-f $(VERILATOR_FLIST) --top-module $(VERILATOR_TOP) \
 		--Mdir $(VERILATOR_OBJ) -o V$(VERILATOR_TOP) \
-		-CFLAGS "-O2" -MAKEFLAGS "OBJCACHE=" \
+		-CFLAGS "-O2 -DVTOP=V$(VERILATOR_TOP)" -MAKEFLAGS "OBJCACHE=" \
 		$(VERILATOR_TB_SRCS)
 
 .PHONY: ig-verilator-model
@@ -143,3 +147,10 @@ TIMEOUT_CYCLES  ?= 20000000
 ig-sim-verilator: $(VERILATOR_MODEL)
 	$(VERILATOR_MODEL) +BINARY=$(BINARY) +BOOTMODE=$(BOOTMODE) +PRELMODE=$(PRELMODE) \
 		+TIMEOUT_CYCLES=$(TIMEOUT_CYCLES)
+
+# The same run on the padded chip (change public-io-ring): newt_verilator_chip_top
+# wraps iguana_chip with the sg13g2_io pad models and the board pulls, and boots
+# through the pulled-down boot-mode pins.
+.PHONY: ig-sim-verilator-chip
+ig-sim-verilator-chip:
+	$(MAKE) ig-sim-verilator VERILATOR_TOP=newt_verilator_chip_top

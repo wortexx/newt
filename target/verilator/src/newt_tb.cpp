@@ -27,7 +27,14 @@
 // Bologna, itself modified from the RISC-V Frontend Server), stripped of its
 // DPI-C interface since this driver calls it directly from C++.
 
-#include "Vnewt_verilator_top.h"
+// VTOP is the Verilated top class: Vnewt_verilator_top (iguana_soc), or
+// Vnewt_verilator_chip_top (the padded iguana_chip), set by verilator.mk.
+#ifndef VTOP
+#define VTOP Vnewt_verilator_top
+#endif
+#define VTOP_STR2(x) #x
+#define VTOP_STR(x) VTOP_STR2(x)
+#include VTOP_STR(VTOP.h)
 #include "verilated.h"
 
 #include <algorithm>
@@ -301,7 +308,7 @@ class UartRx {
 
 class Tb {
  public:
-  Tb(VerilatedContext *contextp, Vnewt_verilator_top *top, uint32_t uart_baud)
+  Tb(VerilatedContext *contextp, VTOP *top, uint32_t uart_baud)
       : contextp_(contextp), top_(top) {
     // Timing matches this project's own Questa fixture
     // (target/sim/src/fixture_iguana.sv: ClkPeriodSys=10ns,
@@ -681,7 +688,7 @@ class Tb {
   }
 
   VerilatedContext *contextp_;
-  Vnewt_verilator_top *top_;
+  VTOP *top_;
 
   uint64_t now_ps_ = 0;
   uint64_t sys_half_ps_, rtc_half_ps_, jtag_half_ps_, uart_sample_ps_;
@@ -703,7 +710,7 @@ static const char *ValueAfter(const std::string &arg, const char *prefix) {
 int main(int argc, char **argv) {
   auto contextp = std::make_unique<VerilatedContext>();
   contextp->commandArgs(argc, argv);
-  auto top = std::make_unique<Vnewt_verilator_top>(contextp.get());
+  auto top = std::make_unique<VTOP>(contextp.get());
 
   std::string binary_path;
   int bootmode = 0;

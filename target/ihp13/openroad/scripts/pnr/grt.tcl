@@ -55,10 +55,29 @@ set err [catch {
     # design.md/docs) to deal with downstream, not a worse-than-nothing one.
     # PNR_TIMEOUT_GRT stays 57600 (16h) - plenty of margin now that the
     # pathological iteration is excluded.
+    #
+    # PNR_GRT_CRITICAL_NETS (common.tcl) adds -critical_nets_percentage:
+    # the worst-slack nets get routing priority in the congestion
+    # iterations, so they are not the ones detoured (public-io-ring 7.1:
+    # Keccak CV-X-IF nets routed 2-4x their HPWL set the grt WNS).
+    set grt_timing {}
+    if { $pnr_grt_critical_nets ne "" } {
+        set grt_timing [list -critical_nets_percentage $pnr_grt_critical_nets]
+        utl::report "Global route: -critical_nets_percentage $pnr_grt_critical_nets"
+    }
+    # PNR_GRT_RESISTANCE_AWARE (common.tcl): resistance-aware layer
+    # assignment for that share of the worst-slack nets, so long critical
+    # nets go to the low-resistance upper layers.
+    if { $pnr_grt_resistance_aware ne "" } {
+        lappend grt_timing -resistance_aware \
+            -res_aware_nets_percentage $pnr_grt_resistance_aware
+        utl::report "Global route: -resistance_aware -res_aware_nets_percentage $pnr_grt_resistance_aware"
+    }
     global_route -guide_file ${report_dir}/${proj_name}_route.guide \
         -congestion_report_file ${report_dir}/${proj_name}_congestion.rpt \
         -congestion_iterations 14 \
         -allow_congestion \
+        {*}$grt_timing \
         -verbose
     utl::report "Route guides written: ${report_dir}/${proj_name}_route.guide"
 

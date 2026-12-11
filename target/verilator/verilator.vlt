@@ -19,3 +19,14 @@
 // not modified here per the project's dependency strategy (fork only if it
 // actively blocks us - this doesn't; it's an inert lint waiver).
 lint_off -rule ENUMVALUE -file "*axi_llc_tag_store.sv"
+
+// iguana_chip.sv (only elaborated by the chip-level harness,
+// newt_verilator_chip_top; change public-io-ring) declares its pad pins as
+// `input wire` and connects them to the pads' `inout` pin. Verilator's
+// tristate pass then sees the pad model as a possible driver of an input and
+// reports ASSIGNIN as an error; Questa/Xcelium accept it. The input pads never
+// drive their pin (sg13g2_IOPadIn has no output driver; the input-only
+// bidirectional pads have c2p_en tied low), so the waiver only drops the check.
+// Changing the chip's port directions instead would move synthesis, the SDC
+// and the pad-ring terminals.
+lint_off -rule ASSIGNIN -file "*hw/iguana_chip.sv"
