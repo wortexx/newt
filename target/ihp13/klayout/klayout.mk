@@ -136,7 +136,7 @@ drc-clean:
 # Stage D, change fill-and-signoff-drc: IHP's Metal/TopMetal/Activ fill of the
 # finished GDS, then the full DRC of the filled GDS in parts.
 #
-#   make fill [FILL_GDS=...]          # out/$(PROJ_NAME).filled.gds.gz, logs in out/fill/
+#   make fill [FILL_GDS=...] [FILL_WINDOW=500] [FILL_JOBS=8]  # out/$(PROJ_NAME).filled.gds.gz, logs in out/fill/
 #   make drc-full [DRC_FULL_JOBS=3] [DRC_NET_TIMEOUT=8h] [DRC_FULL_PARTS="nwell main"]
 #
 # FILL_GDS defaults to the logo GDS when it exists, else the sealed GDS (the
@@ -145,6 +145,10 @@ drc-clean:
 FILL_GDS        ?= $(if $(wildcard $(LOGO_OUT)),$(LOGO_OUT),$(SEAL_OUT))
 FILL_OUT        := $(GDS_OUT_DIR)/$(PROJ_NAME).filled.gds.gz
 FILL_DIR        := $(GDS_OUT_DIR)/fill
+# Window size (um) and windows at a time of the Activ/GatPoly pass (change
+# fill-and-signoff-drc D1: flat, it peaked at 124 GiB on the full die).
+FILL_WINDOW     ?= 500
+FILL_JOBS       ?= 8
 DRC_FULL_GDS    ?= $(FILL_OUT)
 DRC_FULL_TOP    ?=
 DRC_FULL_DIR    := $(GDS_OUT_DIR)/drc-full
@@ -157,7 +161,7 @@ DRC_FULL_PARTS  ?=
 
 fill: drc-tech
 	@test -f "$(FILL_GDS)" || { echo "ERROR: GDS to fill not found: $(FILL_GDS) (run make seal or make logo, or set FILL_GDS=...)" >&2; exit 1; }
-	$(KLAYOUT_DIR)/scripts/fill.sh "$(strip $(KLAYOUT))" "$(IHP_KLAYOUT)" "$(FILL_GDS)" "$(FILL_OUT)" "$(FILL_DIR)"
+	$(KLAYOUT_DIR)/scripts/fill.sh "$(strip $(KLAYOUT))" "$(IHP_KLAYOUT)" "$(FILL_GDS)" "$(FILL_OUT)" "$(FILL_DIR)" "$(FILL_WINDOW)" "$(FILL_JOBS)"
 
 fill-clean:
 	rm -rf $(FILL_OUT) $(FILL_DIR)

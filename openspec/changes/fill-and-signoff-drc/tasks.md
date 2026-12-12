@@ -15,6 +15,8 @@ The cheap gates come first, all on a small test layout. That layout is a few hun
 - [x] 1.2 **[eda]** `scripts/fill.sh` and `make fill` (`FILL_GDS`, default the logo GDS, else the sealed GDS). It sets `PDK_ROOT`, `PDK` and `KLAYOUT_PATH` for the fetched tech, checks for `EdgeSeal`, then runs three `filler.py` passes (Metal, TopMetal, ActGatP; design D1), logging runtime and fill-shape counts per layer for each. Verify on the test layout: it writes `out/basilisk.filled.gds.gz` with the input's top cell; fill appears only on datatype 22, inside the seal and clear of the TopMetal2 stand-in; and the unsealed variant exits non-zero with the "no seal ring" message.
 - [x] 1.3 **[eda]** Check that the drawing layers are unchanged (design D1): compare per-layer shape counts, input against output, for every non-filler layer, and exit non-zero on a difference. Verify: passes on the test layout, and fails when a test edit adds one Metal1 shape to the output.
 
+- [x] 1.4 **[eda]** Windowed ActGatP pass (design D1; added after 5.1's first dispatch, run 48912717452, was killed in the flat ActGatP pass at 124 GiB). `scripts/fill_windowed.py`, `FILL_WINDOW` (500 µm) and `FILL_JOBS` (8). Verify: on the test chip with 40 µm windows and on a dense 1 mm² crop of the reference GDS with 250 µm windows, Activ and GatPoly fill equal the flat macro's (XOR empty, no duplicate placements); the crop's peak memory drops from 10 GB flat; `make fill` still passes the drawing-layer check.
+
 ## 2. Full DRC
 
 - [x] 2.1 **[eda]** `scripts/drc_full.sh` and `make drc-full` (`DRC_FULL_GDS`, default the filled GDS; `DRC_FULL_JOBS=3`; `DRC_NET_TIMEOUT=8h`; `DRC_FULL_PARTS` for a subset). Each part runs in its own run directory (design D2 table). Table names come from the deck directories; `parts.tsv` gets status, seconds and peak RSS. Verify on the filled test layout: every part ends `ok`, each with one `.lyrdb`, and `parts.tsv` lists 12 FEOL, 19 BEOL, `main`, `density`, `nwell`, `nbulay` and `antenna`.
@@ -57,7 +59,7 @@ The cheap gates come first, all on a small test layout. That layout is a few hun
   - `docs/infra-plan.md` Stage D: the plan, pointing at this change.
 
   Verify: `markdownlint` is clean on the edited files.
-- [ ] 4.4 **[edit]** `openspec validate fill-and-signoff-drc --strict` passes. The fast lane (lint, sw, unit and SoC sim, coprocessor synth) is green on the PR. Verify: command output and the PR checks.
+- [x] 4.4 **[edit]** `openspec validate fill-and-signoff-drc --strict` passes. The fast lane (lint, sw, unit and SoC sim, coprocessor synth) is green on the PR. Verify: command output and the PR checks.
 
 ## 5. Signoff on the reference run
 

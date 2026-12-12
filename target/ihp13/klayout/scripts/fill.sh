@@ -6,20 +6,26 @@
 # Metal, TopMetal and Activ/GatPoly fill of a finished GDS with IHP's own
 # KLayout filler (change fill-and-signoff-drc, design D1).
 #
-#   fill.sh <klayout> <tech_dir> <in.gds.gz> <out.gds.gz> <work dir>
+#   fill.sh <klayout> <tech_dir> <in.gds.gz> <out.gds.gz> <work dir> \
+#           [<window um> [<jobs>]]
 #
-# <tech_dir> is the fetched .../ihp-sg13g2/libs.tech/klayout. Runs the tech's
-# scripts/filler.py three times, one layer group per pass (Metal, TopMetal,
-# ActGatP), and writes per pass to <work dir>: fill-<pass>.log and
+# <tech_dir> is the fetched .../ihp-sg13g2/libs.tech/klayout. Three passes, one
+# layer group each: Metal and TopMetal run the tech's scripts/filler.py as it
+# is; ActGatP runs IHP's ActGatP macro window by window through
+# fill_windowed.py (<window um> squares, default 500, <jobs> at a time,
+# default 8), because flat it peaked at 124 GiB on the full die (design D1).
+# Writes per pass to <work dir>: fill-<pass>.log and
 # fill-<pass>.time ("<seconds> <peak RSS kB>"). fill-summary.txt gives the
-# runtime, peak memory and fill shapes added per layer for each pass, and the
+# runtime, peak memory (for ActGatP, of its largest single process, not the
+# sum over windows running at once) and fill shapes added per layer for each
+# pass, and the
 # drawing-layer check. Exit 1 when the input has no seal ring (the filler
 # fills only inside EdgeSeal), a pass fails, or a non-fill layer changed;
 # 2 on bad input.
 
 set -uo pipefail
 
-klayout=$1 tech_dir=$2 in=$3 out=$4 work=$5
+klayout=$1 tech_dir=$2 in=$3 out=$4 work=$5 window_um=${6:-500} jobs=${7:-8}
 scripts=$(cd "$(dirname "$0")" && pwd)
 filler="$tech_dir/tech/scripts/filler.py"
 
@@ -30,6 +36,8 @@ case "$out" in
     *.gds.gz | *.gds) ;;
     *) echo "ERROR: output must be .gds or .gds.gz: $out" >&2; exit 2 ;;
 esac
+[[ "$window_um" =~ ^[0-9]+(\.[0-9]+)?$ && "$window_um" != 0 ]] || { echo "ERROR: window size must be a positive number of um: $window_um" >&2; exit 2; }
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo "ERROR: jobs must be a positive integer: $jobs" >&2; exit 2; }
 
 # filler.py finds the macros through PDK_ROOT/PDK. No -n sg13g2 and no
 # KLAYOUT_PATH: the macros address layers by number, and the tech's autorun
@@ -38,6 +46,8 @@ tech_dir=$(cd "$tech_dir" && pwd)
 export PDK_ROOT=${tech_dir%/ihp-sg13g2/libs.tech/klayout}
 export PDK=ihp-sg13g2
 unset KLAYOUT_PATH
+# Python's output reaches the log even when the kernel kills a pass.
+export PYTHONUNBUFFERED=1
 [[ -d "$PDK_ROOT/$PDK/libs.tech/klayout/tech/macros" ]] ||
     { echo "ERROR: $tech_dir is not <root>/ihp-sg13g2/libs.tech/klayout" >&2; exit 2; }
 
@@ -47,7 +57,7 @@ rm -f "$out"
 summary="$work/fill-summary.txt"
 {
     echo "fill: $in -> $out"
-    echo "filler: $filler"
+    echo "filler: $filler (ActGatP windowed: $window_um um windows, $jobs at a time)"
 } > "$summary"
 
 echo "fill: reading $in"
@@ -66,9 +76,17 @@ for i in "${!passes[@]}"; do
     if (( i == ${#passes[@]} - 1 )); then next="$out"; else next="$work/fill-$name.gds"; fi
     log="$work/fill-$name.log"
     echo "fill: pass $((i + 1))/${#passes[@]} $name -> $next"
-    "$scripts/measure.sh" "$work/fill-$name.time" \
-        "$klayout" -zz -rd output_file="$next" -rd "$off1" -rd "$off2" \
-        -r "$filler" "$prev_gds" > "$log" 2>&1
+    if [[ "$name" == ActGatP ]]; then
+        # Margin: the macro's largest keep-out (1.5 um, AFil.i) plus a fill
+        # cell (5 um), with room to spare.
+        cmd=(python3 "$scripts/fill_windowed.py" "$klayout"
+             "$tech_dir/tech/macros/sg13g2_filler_ActGatP.lym" "$prev_gds" "$next"
+             "$work/windows" "$window_um" 20 "$jobs")
+    else
+        cmd=("$klayout" -zz -rd output_file="$next" -rd "$off1" -rd "$off2"
+             -r "$filler" "$prev_gds")
+    fi
+    "$scripts/measure.sh" "$work/fill-$name.time" "${cmd[@]}" > "$log" 2>&1
     rc=$?
     read -r secs rss < "$work/fill-$name.time" 2>/dev/null || secs=? rss=?
     if [[ $rc -ne 0 || ! -s "$next" ]] || grep -Eq '^(ERROR|Error)|Traceback|RuntimeError' "$log"; then

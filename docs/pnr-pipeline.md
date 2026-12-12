@@ -603,13 +603,30 @@ The finished GDS gets IHP's fill and the full DRC rule set
 (`docs/infra-plan.md` Phase 19 Stage D; change `fill-and-signoff-drc`).
 
 ```bash
-make fill [FILL_GDS=...]    # logo GDS if present, else the sealed GDS; writes out/basilisk.filled.gds.gz
+make fill [FILL_GDS=...] [FILL_WINDOW=500] [FILL_JOBS=8]  # logo GDS if present, else the sealed GDS; writes out/basilisk.filled.gds.gz
 make drc-full [DRC_FULL_JOBS=3] [DRC_NET_TIMEOUT=8h] [DRC_FULL_PARTS="nwell main"]
 ```
 
-- **Fill.** `scripts/fill.sh` runs the KLayout tech's `scripts/filler.py`
-  three times, one layer group per pass: Metal (Metal1–Metal5), TopMetal
-  (TopMetal1–2), then ActGatP (Activ, GatPoly). The filler writes datatype 22
+- **Fill.** `scripts/fill.sh` runs IHP's filler macros in three passes, one
+  layer group each: Metal (Metal1–Metal5) and TopMetal (TopMetal1–2) through
+  the KLayout tech's `scripts/filler.py`, then ActGatP (Activ, GatPoly)
+  window by window through `scripts/fill_windowed.py`. Flat, the ActGatP
+  macro peaked at 124 GiB on the full die and was killed on the 128 GB VM
+  (signoff run 48912717452): its keep-outs are grown copies of every Cont,
+  Activ and GatPoly shape (85 M, 25 M and 18 M flat), and its memory grows
+  faster than the shape count (10 GB for a dense 1 mm² crop with 3.5 M Cont).
+  KLayout's tiled mode does not help: it keeps each intermediate layer flat
+  for the whole die. `fill_windowed.py` cuts the die into `FILL_WINDOW` µm
+  squares, clips each with a 20 µm margin into its own GDS, and runs the
+  unchanged macro on `FILL_JOBS` of them at a time, each in its own KLayout
+  process; the macro's fill area (`EdgeSeal.holes`, which a clipped ring
+  does not have) comes from a marker layer drawn from the seal ring's hole.
+  Each window keeps the fill placements whose origin it owns; the fill grid
+  is fixed to the layout origin, so the result is the flat one: identical
+  Activ/GatPoly fill on the test chip with 40 µm windows and on the dense
+  1 mm² crop with 250 µm windows (1.8 GB instead of 10 GB). The ActGatP peak
+  memory in the summary is its largest single process, not the sum over the
+  windows running at once. The filler writes datatype 22
   only, inside the seal ring (`EdgeSeal` holes), clear of existing metal and
   of `*_nofill`/`NoMetFiller`, so it runs after seal and logo. A GDS without
   `EdgeSeal` (39/0) is refused. After the last pass, `scripts/gds_stats.py`
