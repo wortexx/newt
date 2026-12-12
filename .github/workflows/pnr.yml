@@ -1204,8 +1204,12 @@ jobs:
           pnr_active=$(gh run list --repo "${{ github.repository }}" --workflow=pnr.yml \
             --json status,databaseId --jq "[.[] | select((.status == \"in_progress\" or .status == \"queued\") and .databaseId != ${{ github.run_id }})] | length")
 
-          echo "runner busy=${busy:-0}, synth.yml active=${synth_active}, other pnr.yml active=${pnr_active}"
-          if [ "${busy:-0}" -gt 0 ] || [ "${synth_active}" -gt 0 ] || [ "${pnr_active}" -gt 0 ]; then
+          # The signoff lane (signoff.yml, change fill-and-signoff-drc) shares the VM too.
+          signoff_active=$(gh run list --repo "${{ github.repository }}" --workflow=signoff.yml \
+            --json status --jq '[.[] | select(.status == "in_progress" or .status == "queued")] | length')
+
+          echo "runner busy=${busy:-0}, synth.yml active=${synth_active}, other pnr.yml active=${pnr_active}, signoff.yml active=${signoff_active}"
+          if [ "${busy:-0}" -gt 0 ] || [ "${synth_active}" -gt 0 ] || [ "${pnr_active}" -gt 0 ] || [ "${signoff_active}" -gt 0 ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"

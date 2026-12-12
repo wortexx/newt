@@ -108,6 +108,13 @@ make gds
 # and density, against the IP waiver list (~75 min, ~30 GB - docs/pnr-pipeline.md)
 make drc-tech seal drc
 
+# fill + full DRC: IHP's Metal/TopMetal/Activ fill of the logo (else sealed)
+# GDS, then every rule table, density, antenna and the extra rules as separate
+# run_drc.py parts; nwell/nbulay/antenna time-limited (DRC_NET_TIMEOUT, 8h).
+# Hours on the full die: run it on the VM via signoff.yml
+# (docs/pnr-pipeline.md "Fill and full DRC")
+make fill drc-full
+
 # logo + die render: ArtistIC puts target/ihp13/artistic/src/logo.{svg,png}
 # (else a placeholder) on TopMetal2, then renders the die with module outlines
 # into target/ihp13/klayout/out/render/ (docs/pnr-pipeline.md "Logo and die render")
@@ -166,6 +173,7 @@ drifts from it.
 | Fast lane (lint, sw, unit + SoC sim, coprocessor synth) | `.github/workflows/ci.yml` | GitHub-hosted |
 | Full synthesis | `.github/workflows/synth.yml` | Self-hosted Azure VM |
 | Place & route | `.github/workflows/pnr.yml` | Self-hosted Azure VM |
+| Fill + full signoff DRC (dispatch only) | `.github/workflows/signoff.yml` | Self-hosted Azure VM |
 | Idle-VM watchdog | `.github/workflows/vm-watchdog.yml` | GitHub-hosted |
 | Infra validation | `.github/workflows/infra.yml` | GitHub-hosted |
 | Tooling image build | `.github/workflows/docker-image.yml` | GitHub-hosted |

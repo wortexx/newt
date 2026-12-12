@@ -1,0 +1,303 @@
+# CI signoff lane - docs/infra-plan.md Phase 19 Stage D (change
+# fill-and-signoff-drc, design D5).
+#
+# Takes a finished GDS from a P&R lane run's artifacts (the logo GDS, else the
+# sealed GDS), adds IHP's Metal/TopMetal/Activ fill (`make fill`) and runs the
+# full DRC in parts (`make drc-full`) on the self-hosted VM. It never runs a
+# P&R stage and never touches a checkpoint.
+#
+# Dispatch only: no push, pull_request, tag or schedule trigger, so it is never
+# a per-change gate and never a required check. The job fails on a failed
+# fill, a failed non-net-based DRC part or an item that is not waived; a
+# net-based part (nwell, nbulay, antenna) reaching its time limit alone does
+# not fail it (specs/ci-pipeline "Signoff lane publishes the filled GDS and
+# the full DRC result").
+#
+# Shares the VM with synth.yml and pnr.yml: it starts the VM, and its stop job
+# deallocates it only when nothing else runs or waits there. pnr.yml's stop
+# job and vm-watchdog.yml count signoff runs the same way.
+name: CI Signoff Lane
+
+on:
+  workflow_dispatch:
+    inputs:
+      pnr_run:
+        description: 'P&R lane run ID whose finished GDS to fill and check (its basilisk-pnr-artwork / basilisk-pnr-drc artifacts, kept 30 days)'
+        required: true
+      gds:
+        description: 'Which GDS of that run: auto (the logo GDS when the run has one, else the sealed GDS), logo or sealed'
+        required: false
+        default: 'auto'
+      parts:
+        description: 'Full-DRC parts: empty = all; none = fill only; else a space-separated subset, e.g. "nwell main density"'
+        required: false
+        default: ''
+      net_timeout_hours:
+        description: 'Time limit in hours for each net-based part (nwell, nbulay, antenna)'
+        required: false
+        default: '8'
+      drc_jobs:
+        description: 'DRC parts run at a time (each holds the whole layout; the minimal DRC peaked at 29.5 GB)'
+        required: false
+        default: '3'
+      filled_from:
+        description: 'An earlier signoff run ID whose filled GDS to check instead of filling again (empty = fill)'
+        required: false
+        default: ''
+
+# One signoff at a time; a second dispatch queues rather than cancelling paid
+# VM time (as pnr.yml).
+concurrency:
+  group: signoff
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  AZURE_RESOURCE_GROUP: newt-synth-lane-rg
+  AZURE_VM_NAME: newt-synth-runner
+  KLAYOUT_MK: target/ihp13/klayout/klayout.mk
+  OUT: target/ihp13/klayout/out
+
+jobs:
+  # ---------------------------------------------------------------------
+  # Check the inputs, then start the VM. GH-hosted, so it runs while the VM
+  # is deallocated, and a bad input fails before any VM time is paid.
+  # ---------------------------------------------------------------------
+  start:
+    runs-on: ubuntu-latest
+    environment: azure
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Check the inputs
+        env:
+          PNR_RUN: ${{ inputs.pnr_run }}
+          GDS: ${{ inputs.gds }}
+          PARTS: ${{ inputs.parts }}
+          NET_TIMEOUT_HOURS: ${{ inputs.net_timeout_hours }}
+          DRC_JOBS: ${{ inputs.drc_jobs }}
+          FILLED_FROM: ${{ inputs.filled_from }}
+        run: |
+          bad=0
+          err() { echo "::error::$*"; bad=1; }
+          [[ "$PNR_RUN" =~ ^[0-9]+$ ]] || err "pnr_run='$PNR_RUN' is not a run ID"
+          [[ "$GDS" =~ ^(auto|logo|sealed)$ ]] || err "gds='$GDS': use auto, logo or sealed"
+          [[ "$PARTS" =~ ^[a-z0-9_\ ]*$ ]] || err "parts='$PARTS': space-separated part names, or none"
+          [[ "$NET_TIMEOUT_HOURS" =~ ^[0-9]+(\.[0-9]+)?$ ]] || err "net_timeout_hours='$NET_TIMEOUT_HOURS' is not a number"
+          [[ "$DRC_JOBS" =~ ^[1-9][0-9]*$ ]] || err "drc_jobs='$DRC_JOBS' is not a positive integer"
+          [[ -z "$FILLED_FROM" || "$FILLED_FROM" =~ ^[0-9]+$ ]] || err "filled_from='$FILLED_FROM' is not a run ID"
+          exit $bad
+
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Start VM (idempotent if already running)
+        run: az vm start --resource-group "${{ env.AZURE_RESOURCE_GROUP }}" --name "${{ env.AZURE_VM_NAME }}"
+
+  # ---------------------------------------------------------------------
+  # Fill and full DRC. No Azure access; reads the other runs' artifacts with
+  # this run's token (actions: read).
+  # ---------------------------------------------------------------------
+  signoff:
+    needs: start
+    runs-on: [self-hosted, self-hosted-synth]
+    container:
+      image: ghcr.io/wortexx/newt-eda:dev
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 2880 # ~48h ceiling, as the pnr job
+    env:
+      PNR_RUN: ${{ inputs.pnr_run }}
+      GDS: ${{ inputs.gds }}
+      PARTS: ${{ inputs.parts }}
+      NET_TIMEOUT_HOURS: ${{ inputs.net_timeout_hours }}
+      DRC_JOBS: ${{ inputs.drc_jobs }}
+      FILLED_FROM: ${{ inputs.filled_from }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same fix as pnr.yml: the container job's user doesn't own the
+      # runner-checked-out tree.
+      - name: Allow git to operate on the checked-out tree
+        run: git config --global --add safe.directory '*'
+
+      - name: Clean previous run's outputs
+        run: rm -rf "${OUT:?}"/*.gds.gz "$OUT/fill" "$OUT/drc-full" signoff-in
+
+      # Both artifacts are tried; which one is used follows the gds input.
+      - name: Download the P&R run's logo GDS
+        id: artwork
+        if: inputs.filled_from == '' && inputs.gds != 'sealed'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: basilisk-pnr-artwork
+          path: signoff-in/artwork
+          run-id: ${{ inputs.pnr_run }}
+          github-token: ${{ github.token }}
+
+      - name: Download the P&R run's sealed GDS
+        id: drc
+        if: inputs.filled_from == '' && inputs.gds != 'logo'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: basilisk-pnr-drc
+          path: signoff-in/drc
+          run-id: ${{ inputs.pnr_run }}
+          github-token: ${{ github.token }}
+
+      - name: Download the earlier signoff run's filled GDS
+        if: inputs.filled_from != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: basilisk-signoff
+          path: signoff-in/signoff
+          run-id: ${{ inputs.filled_from }}
+          github-token: ${{ github.token }}
+
+      # Fail before fill, naming the missing artifact (spec: "Named run has no
+      # finished GDS").
+      - name: Pick the GDS
+        id: pick
+        run: |
+          logo=signoff-in/artwork/basilisk.logo.gds.gz
+          sealed=signoff-in/drc/basilisk.sealed.gds.gz
+          filled=signoff-in/signoff/basilisk.filled.gds.gz
+          if [ -n "$FILLED_FROM" ]; then
+            [ -f "$filled" ] || { echo "::error::signoff run $FILLED_FROM has no basilisk-signoff artifact with basilisk.filled.gds.gz (missing, expired or fill-only failed)"; exit 1; }
+            echo "filled=$filled" >> "$GITHUB_OUTPUT"
+            echo "source=signoff run $FILLED_FROM, \`basilisk.filled.gds.gz\` (fill not rerun)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$GDS" in
+            logo)   want=("$logo:basilisk-pnr-artwork") ;;
+            sealed) want=("$sealed:basilisk-pnr-drc") ;;
+            *)      want=("$logo:basilisk-pnr-artwork" "$sealed:basilisk-pnr-drc") ;;
+          esac
+          for w in "${want[@]}"; do
+            f=${w%%:*}
+            if [ -f "$f" ]; then
+              echo "gds=$f" >> "$GITHUB_OUTPUT"
+              echo "source=P&R run $PNR_RUN, \`$(basename "$f")\` from \`${w#*:}\`" >> "$GITHUB_OUTPUT"
+              echo "Using $f"
+              exit 0
+            fi
+          done
+          names=$(printf '%s\n' "${want[@]}" | sed 's/.*://' | paste -sd' ' | sed 's/ / or /')
+          echo "::error::P&R run $PNR_RUN has no $names artifact with a finished GDS (missing, or expired after 30 days)"
+          exit 1
+
+      - name: Fetch the IHP KLayout tech (make drc-tech)
+        run: make -f "$KLAYOUT_MK" drc-tech
+
+      - name: Fill (make fill)
+        if: inputs.filled_from == ''
+        env:
+          SRC: ${{ steps.pick.outputs.gds }}
+        run: make -f "$KLAYOUT_MK" fill FILL_GDS="$GITHUB_WORKSPACE/$SRC"
+
+      - name: Full DRC (make drc-full)
+        if: inputs.parts != 'none'
+        env:
+          FILLED: ${{ steps.pick.outputs.filled }}
+        run: |
+          # A reused fill goes where make fill would have put it, so the
+          # upload below carries it on.
+          gds="$GITHUB_WORKSPACE/$OUT/basilisk.filled.gds.gz"
+          [ -z "$FILLED" ] || cp "$FILLED" "$gds"
+          make -f "$KLAYOUT_MK" drc-full DRC_FULL_GDS="$gds" \
+            DRC_FULL_JOBS="$DRC_JOBS" DRC_NET_TIMEOUT="${NET_TIMEOUT_HOURS}h" DRC_FULL_PARTS="$PARTS"
+
+      - name: Summary
+        if: always()
+        env:
+          SOURCE: ${{ steps.pick.outputs.source }}
+        run: |
+          {
+            echo "## Signoff"
+            echo
+            echo "**Source:** ${SOURCE:-none - see the Pick the GDS step}"
+            echo "**Parts:** ${PARTS:-all}; net-based limit ${NET_TIMEOUT_HOURS} h; ${DRC_JOBS} at a time"
+            if [ -n "$FILLED_FROM" ]; then fill_dir=/nonexistent; else fill_dir="$OUT/fill"; fi
+            target/ihp13/klayout/scripts/drc_full_summary_line.sh "$fill_dir" "$OUT/drc-full"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The filled GDS (already gzipped), the fill logs and every part's report.
+      - name: Upload signoff
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: basilisk-signoff
+          path: |
+            target/ihp13/klayout/out/basilisk.filled.gds.gz
+            target/ihp13/klayout/out/fill/
+            !target/ihp13/klayout/out/fill/*.gds
+            target/ihp13/klayout/out/drc-full/
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------
+  # Deallocate the VM unless another job runs or waits on it (same guard as
+  # pnr.yml's stop job; this one also counts other signoff runs).
+  # ---------------------------------------------------------------------
+  stop:
+    needs: signoff
+    if: always()
+    runs-on: ubuntu-latest
+    environment: azure
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check whether the runner is still needed
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          busy=$(gh api "repos/${{ github.repository }}/actions/runners" --paginate \
+            --jq '.runners[] | select(.labels[].name == "self-hosted-synth") | .busy' | grep -c true || true)
+          active() {  # active runs of workflow $1, other than this run
+            gh run list --repo "${{ github.repository }}" --workflow="$1" --json status,databaseId \
+              --jq "[.[] | select((.status == \"in_progress\" or .status == \"queued\") and .databaseId != ${{ github.run_id }})] | length"
+          }
+          synth_active=$(active synth.yml) pnr_active=$(active pnr.yml) signoff_active=$(active signoff.yml)
+          echo "runner busy=${busy:-0}, synth.yml active=${synth_active}, pnr.yml active=${pnr_active}, other signoff.yml active=${signoff_active}"
+          if [ "${busy:-0}" -gt 0 ] || [ "${synth_active}" -gt 0 ] || [ "${pnr_active}" -gt 0 ] || [ "${signoff_active}" -gt 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deallocate VM
+        if: steps.guard.outputs.skip == 'false'
+        run: az vm deallocate --resource-group "${{ env.AZURE_RESOURCE_GROUP }}" --name "${{ env.AZURE_VM_NAME }}"
+
+      - name: Leave VM up for the other job
+        if: steps.guard.outputs.skip == 'true'
+        run: echo "Another job is running or queued on the shared runner - leaving the VM up. The hourly vm-watchdog.yml will deallocate it once everything is idle."

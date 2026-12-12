@@ -133,7 +133,44 @@ drc: drc-tech
 drc-clean:
 	rm -rf $(DRC_DIR)
 
-.PHONY: gds gds-clean drc-tech seal seal-clean drc drc-clean
+# Stage D, change fill-and-signoff-drc: IHP's Metal/TopMetal/Activ fill of the
+# finished GDS, then the full DRC of the filled GDS in parts.
+#
+#   make fill [FILL_GDS=...]          # out/$(PROJ_NAME).filled.gds.gz, logs in out/fill/
+#   make drc-full [DRC_FULL_JOBS=3] [DRC_NET_TIMEOUT=8h] [DRC_FULL_PARTS="nwell main"]
+#
+# FILL_GDS defaults to the logo GDS when it exists, else the sealed GDS (the
+# filler fills only inside the seal ring). DRC_FULL_GDS defaults to the filled
+# GDS, DRC_FULL_TOP to its only top cell.
+FILL_GDS        ?= $(if $(wildcard $(LOGO_OUT)),$(LOGO_OUT),$(SEAL_OUT))
+FILL_OUT        := $(GDS_OUT_DIR)/$(PROJ_NAME).filled.gds.gz
+FILL_DIR        := $(GDS_OUT_DIR)/fill
+DRC_FULL_GDS    ?= $(FILL_OUT)
+DRC_FULL_TOP    ?=
+DRC_FULL_DIR    := $(GDS_OUT_DIR)/drc-full
+# Parts at a time: each holds the whole layout (the minimal run peaked at
+# 29.5 GB), so 3 on the 128 GB lane VM.
+DRC_FULL_JOBS   ?= 3
+# Time limit for each net-based part (nwell, nbulay, antenna), timeout(1) syntax.
+DRC_NET_TIMEOUT ?= 8h
+DRC_FULL_PARTS  ?=
+
+fill: drc-tech
+	@test -f "$(FILL_GDS)" || { echo "ERROR: GDS to fill not found: $(FILL_GDS) (run make seal or make logo, or set FILL_GDS=...)" >&2; exit 1; }
+	$(KLAYOUT_DIR)/scripts/fill.sh "$(strip $(KLAYOUT))" "$(IHP_KLAYOUT)" "$(FILL_GDS)" "$(FILL_OUT)" "$(FILL_DIR)"
+
+fill-clean:
+	rm -rf $(FILL_OUT) $(FILL_DIR)
+
+drc-full: drc-tech
+	@test -f "$(DRC_FULL_GDS)" || { echo "ERROR: GDS to check not found: $(DRC_FULL_GDS) (run make fill, or set DRC_FULL_GDS=...)" >&2; exit 1; }
+	$(KLAYOUT_DIR)/scripts/drc_full.sh "$(IHP_KLAYOUT)" "$(DRC_FULL_GDS)" "$(DRC_FULL_TOP)" \
+		"$(DRC_FULL_DIR)" "$(DRC_FULL_JOBS)" "$(DRC_NET_TIMEOUT)" "$(DRC_WAIVERS)" $(DRC_FULL_PARTS)
+
+drc-full-clean:
+	rm -rf $(DRC_FULL_DIR)
+
+.PHONY: gds gds-clean drc-tech seal seal-clean drc drc-clean fill fill-clean drc-full drc-full-clean
 
 # Stage E: logo and die render (change chip-artwork). Uses the variables above.
 include $(TARGET_DIR)/artistic/artistic.mk
