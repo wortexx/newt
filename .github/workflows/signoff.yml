@@ -219,9 +219,9 @@ jobs:
           FILLED: ${{ steps.pick.outputs.filled }}
         run: |
           # A reused fill goes where make fill would have put it, so the
-          # upload below carries it on.
+          # upload below carries it on. Without make fill, $OUT does not exist yet.
           gds="$GITHUB_WORKSPACE/$OUT/basilisk.filled.gds.gz"
-          [ -z "$FILLED" ] || cp "$FILLED" "$gds"
+          [ -z "$FILLED" ] || { mkdir -p "${gds%/*}" && cp "$FILLED" "$gds"; }
           make -f "$KLAYOUT_MK" drc-full DRC_FULL_GDS="$gds" \
             DRC_FULL_JOBS="$DRC_JOBS" DRC_NET_TIMEOUT="${NET_TIMEOUT_HOURS}h" DRC_FULL_PARTS="$PARTS"
 

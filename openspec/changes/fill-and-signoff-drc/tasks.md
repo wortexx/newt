@@ -65,7 +65,7 @@ The cheap gates come first, all on a small test layout. That layout is a few hun
 
 These run after the PR merges, from `main`. The lane needs `signoff.yml` on the default branch to be dispatched.
 
-- [ ] 5.1 **[lane]** Fill-only measurement: dispatch `signoff.yml` with `pnr_run=48740858196` and `parts=none` (fill only). Verify: the run succeeds, the filled GDS is in `basilisk-signoff`, and the fill log gives runtime and shape counts per pass. Record peak memory from the job log.
+- [x] 5.1 **[lane]** Fill-only measurement: dispatch `signoff.yml` with `pnr_run=48740858196` and `parts=none` (fill only). Verify: the run succeeds, the filled GDS is in `basilisk-signoff`, and the fill log gives runtime and shape counts per pass. Record peak memory from the job log.
 - [ ] 5.2 **[lane]** Full signoff: dispatch with `pnr_run=48740858196` and the defaults, or with `filled_from` set to 5.1's run to reuse its filled GDS. Verify: every non-net-based part is `ok`, the net-based parts are `ok` or `timeout`, and `drc-summary.txt` classifies every item.
 - [ ] 5.3 **[eda]** Waivers for shipped IP. For each rule with items that are not waived and that lie in an SRAM, `sg13g2_io` cell, bondpad or delay line, run the same part on that cell's own GDS alone (design D3). Where the item reproduces, add a waiver (with `checks`, reason and evidence). Verify: `drc_summary.py` re-run on 5.2's reports (no new lane run) shows those items as waived. Items in fill, the logo, standard cells or top-level geometry stay not waived.
 - [ ] 5.4 **[edit]** Record the result in `docs/infra-plan.md` Stage D (design D6):
