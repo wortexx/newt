@@ -64,7 +64,10 @@ Phase 15 (IG_CVA6_PKG_PARAMS only partly reaches the core) — finding, not acte
 Phase 16 (odd exit codes hang JTAG preload) — finding, worked around; fix planned for Cheshire newt.3
 Phase 17 (SoC default-activity power is an OpenSTA artefact)  ✅  — lane power now uniform-activity
 Phase 18 (stop cloning cva6-sdk, Cheshire newt.3) — optional; pairs with Phase 16's fork fix
-Phase 19 (chip finishing: GDS, seal, DRC, logo) — A, B, E planned for 2026-11-26 → ~12-10; C done 2026-12-10 (public-io-ring; reference run 48740858196 on main); D unblocked
+Phase 19 (chip finishing: GDS, seal, DRC, logo) — A, B done 2026-11-30, E done 2026-12-01; C done 2026-12-10
+                                      (public-io-ring; reference run 48740858196 on main); D in progress
+                                      (fill-and-signoff-drc: fill done on the full die, run 49016891947;
+                                      full signoff DRC running)
 ```
 
 **Do Phase 2 first among the technical work** — it is the long pole; everything meaningful
@@ -1931,7 +1934,7 @@ internet. Change: `openspec/changes/xcelium-sim-lane`. How to use it: `target/xc
 
 ---
 
-## Phase 19 — Chip finishing: DEF → GDS → signoff, croc-style  *(planned 2026-11-26; A, B, E by ~2026-12-10)*
+## Phase 19 — Chip finishing: DEF → GDS → signoff, croc-style  *(planned 2026-11-26; A–C done, D in progress)*
 
 The flow stops at `out/basilisk.final.def`. Croc (`pulp-platform/croc`, `klayout/run_finishing.sh`,
 `run_drc.sh`, `.github/scripts/run_full_flow.sh`) carries its DEF through GDS, seal ring, fill,
@@ -1958,7 +1961,7 @@ Two facts set the staging:
  C (public IO ring, new P&R reference) --> D (fill, full DRC + antenna) --> tapeout-complete GDS
 ```
 
-### Stage A — Stream the final DEF to GDS  (`stream-final-gds`, ~4 days)
+### Stage A — Stream the final DEF to GDS  *(done 2026-11-30, `stream-final-gds`)*
 
 - [x] Rewrite `target/ihp13/klayout/scripts/def2stream.py` croc-style: inputs through `-rd`
       (`in_def`, `lef_files`, `gds_files`, `design_name`, `out_file`, `layer_map`,
@@ -1994,7 +1997,7 @@ Two facts set the staging:
       Pas.b 902, M2.a 388, forbidden.PEmWind 316 (all delay line), nothing in the design's
       own routing.
 
-### Stage B — Side-loaded KLayout tech, seal ring, minimal DRC  (`seal-and-drc-gds`, ~5 days)
+### Stage B — Side-loaded KLayout tech, seal ring, minimal DRC  *(done 2026-11-30, `seal-and-drc-gds`)*
 
 - [x] Pin only IHP's KLayout tech, from IHP-Open-PDK `e73adb40` (main, 2026-11-10), apart
       from the PDK submodule: `make drc-tech` (`scripts/fetch_klayout_tech.sh`) sparse-fetches
@@ -2042,7 +2045,7 @@ Two facts set the staging:
       (`Pas.b` going up while the others go down points at the deck). Which of these moves
       each count is not traced; the comparison is by rule and location.
 
-### Stage E — ArtistIC logo and die render  (`chip-artwork`, ~3 days)
+### Stage E — ArtistIC logo and die render  *(done 2026-12-01, `chip-artwork`)*
 
 - [x] ArtistIC (`pulp-platform/artistic`) pinned at croc's `c744c4f0`: `make artwork-tool`
       (`target/ihp13/artistic/scripts/fetch_artistic.sh`) clones it into
@@ -2129,7 +2132,7 @@ Two facts set the staging:
   move is 4 ns and lands in Keccak CV-X-IF, so that block's slack is placement-sensitive by
   several ns and should be quoted with that caveat.
 
-### Stage D — Fill and full signoff DRC  *(unblocked: starts from Stage C's GDS, run `48740858196`)*
+### Stage D — Fill and full signoff DRC  *(in progress: starts from Stage C's GDS, run `48740858196`)*
 
 Change [`fill-and-signoff-drc`](../openspec/changes/fill-and-signoff-drc/): fill and full DRC
 run on the finished GDS in their own dispatch-only lane, `signoff.yml`, not in `pnr.yml`.
