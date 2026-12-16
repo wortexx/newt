@@ -148,6 +148,30 @@ ig-sim-verilator: $(VERILATOR_MODEL)
 	$(VERILATOR_MODEL) +BINARY=$(BINARY) +BOOTMODE=$(BOOTMODE) +PRELMODE=$(PRELMODE) \
 		+TIMEOUT_CYCLES=$(TIMEOUT_CYCLES)
 
+# SHA-3 cycle benchmarks on the model (change verilator-bench-crosscheck):
+# sha3_bench.spm (warm caches) and sha3_bench_long.spm (message evicted from
+# the D-cache), run in parallel, one <test>/run.log each plus a MANIFEST in
+# BENCH_OUT, in the layout scripts/sha3_eval.py and scripts/sha3_crosscheck.py
+# read. BENCH_ELF_DIR selects the binaries: the fresh build by default, or an
+# Xcelium bundle's elf/ to run the very ELFs behind the reported figures. It
+# is not a model prerequisite, so changing it never rebuilds the model.
+# Budgets are ~2x the measured lengths (28.11M and 18.35M sys-clock cycles on
+# the b1fa596 ELFs): enough headroom, without hours of a hung run under
+# emulation (~2.2k cycles/s on Apple silicon, ~31k natively).
+BENCH_ELF_DIR                 ?= $(IG_ROOT)/sw/tests
+BENCH_OUT                     ?= $(IG_ROOT)/target/verilator/out/bench
+BENCH_TIMEOUT_sha3_bench      ?= 60000000
+BENCH_TIMEOUT_sha3_bench_long ?= 40000000
+
+.PHONY: ig-sim-verilator-bench
+ig-sim-verilator-bench: $(VERILATOR_MODEL)
+	cd $(IG_ROOT) && MODEL=$(VERILATOR_MODEL) ELF_DIR=$(abspath $(BENCH_ELF_DIR)) \
+		OUT=$(abspath $(BENCH_OUT)) \
+		TIMEOUT_sha3_bench=$(BENCH_TIMEOUT_sha3_bench) \
+		TIMEOUT_sha3_bench_long=$(BENCH_TIMEOUT_sha3_bench_long) \
+		VERILATOR=$(VERILATOR) BENDER=$(BENDER) \
+		bash $(VERILATOR_DIR)/scripts/run-bench.sh
+
 # The same run on the padded chip (change public-io-ring): newt_verilator_chip_top
 # wraps iguana_chip with the sg13g2_io pad models and the board pulls, and boots
 # through the pulled-down boot-mode pins.
