@@ -22,7 +22,6 @@
 
 - Ship R = 1 as the SoC design point for both arms. Every R-dependent thesis figure is re-measured at R = 1.
 - A like-for-like SoC P&R comparison of R = 6 against R = 1 on one flow revision. This answers the infra-plan follow-up "choose R from placed timing".
-- A current arms-against-reference comparison at R = 1, on the same flow revision.
 
 **Non-Goals:**
 
@@ -30,6 +29,7 @@
 - Giving the two arms different R values.
 - Closing timing. CVA6's own paths still violate by several ns.
 - Fill and full signoff DRC on the new DEF. That stays with `fill-and-signoff-drc`, which retargets once this lands.
+- A new arms-against-reference P&R comparison (user decision, 2026-12-22; D4).
 - Re-sweeping R in SoC P&R (R = 2, 3, 4). Two points are enough to answer the question, and each run costs more than 24 h of VM time.
 
 ## Decisions
@@ -57,9 +57,15 @@ The R = 1 run is dispatched on the change's commit with the same inputs as the R
 
 The commits differ (`ee43c26` against the change's commit). The comparison is still valid when the diff between them touches only R and files that do not affect behaviour: docs, report generators, Stage D's post-P&R finishing scripts. Before dispatch, the implementer checks `git diff ee43c26..HEAD -- target/ihp13 hw Bender.*`, and records the result in the report. Any behaviour-relevant diff forces the fallback.
 
-### D4. The arms-against-reference requote follows `adopt-drc-clean-defaults-and-requote`'s recipe
+### D4. No arms-against-reference requote; the 2026-10 pair is kept as dated text
 
-Branch `pnr-reference-no-arms` (four-file diff: CV-X-IF off, no Keccak instances, `AxiExtNumSlv = 0`) is rebased onto the R = 1 run's commit. It runs with the same dispatch inputs. The existing `--pnr`/`--pnr-ref` section is regenerated from the pair. The 2026-10 pair stays as a dated row under "earlier flow settings". The R = 6 → R = 1 section (D3) is separate and is not merged into this one.
+*Revised 2026-12-22 (user decision): the requote is dropped, saving one P&R run.* The arms-against-reference comparison stays the 2026-10 pair (`40081935481` / `40177828976`): R = 6, die scale 1.25 on the old pad ring. Its `pnr-reports` have expired, so `sha3_ppa.py` cannot rebuild that section. It runs with `--pnr` (R = 1) and `--pnr-prev` (R = 6) and no `--pnr-ref`, and the generated `sha3-ppa.md` loses the section. `sha3-evaluation.md` keeps its figures in a dated "earlier design point and flow" paragraph, labelled with R = 6, the runs and the old ring.
+
+Consequences:
+- The achieved period for the energy figures comes from the R = 1 run's `grt` WNS (`main()` already derives it from `--pnr`), not from a reference pair.
+- At R = 1, the arms' SoC-level cost is quoted from SoC synthesis (per-instance area, task 5.2) and the R = 6 → R = 1 delta (D3). The thesis then has no like-for-like "SoC with arms minus SoC without" P&R figure on the current flow.
+
+*Alternative:* requote on the rebased `pnr-reference-no-arms`, as `adopt-drc-clean-defaults-and-requote` did. That costs one more P&R run of more than 24 h. It stays possible as a follow-up change.
 
 ### D5. Re-pace the power workloads from the new SoC cycle counts, not by arithmetic
 
@@ -79,13 +85,14 @@ ADR-0005 records the reversal: R = 1 replaces R = 6, with the evidence (Stage C'
 - **The 30-day artifact window.** `48740858196` and its chain parents expire around 2027-01-10. → Task 1 downloads their `pnr-reports` (and the logs `sha3_ppa.py` needs) into `../pnr-artifacts/` before anything else.
 - **The Xcelium re-measurement depends on the user.** The restricted VM is run by hand. → The bundle is built and checked locally (`check-bundle.sh`). The power re-pacing and the docs that depend on it wait for the results archive. RTL, synth and P&R tasks do not wait for it.
 - **Lower throughput.** `kperm` becomes 25 cycles, and the MMIO permutation 24. The crossover point and the ISE speedups shift. → They are re-measured and reported, and this is the trade-off the thesis states, not a defect.
-- **Single VM runner.** Synth plus two or three P&R runs serialize to 3–4 days of wall time. → The R = 1 both-arms run goes first, since it carries the change's main result. The reference requote follows, and the R = 6 fallback only if D3 requires it.
+- **Single VM runner.** Synth plus two P&R runs serialize to about 2–3 days of wall time. → The R = 1 run goes first, since it carries the change's main result, then R = 6 on the same commit (D3, required since task 6.1).
+- **No current reference.** Without a requote, a reader cannot get the arms' SoC-level P&R cost at R = 1 on the current flow. → D4: the evaluation says so explicitly, and points to synthesis instance areas and the R = 6 → R = 1 delta instead.
 - **Synthesis spread.** The same RTL has shown up to 11 % per-instance area variation across SoC synth runs (`sha3-ppa.md`). → The per-instance R = 1 area comes with that caveat. The R = 6 → R = 1 area claim is quoted from block synthesis, which is one consistent flow.
 
 ## Migration Plan
 
 1. Merge the RTL parameter with the generator rule. Fast-lane CI (unit testbenches at every R, block synth, Verilator SoC sim at R = 1) is the merge gate.
-2. Synth lane, then the P&R lane on the merge commit. Then the reference branch rebase and its run.
+2. Synth lane, then the P&R lane on the merge commit at R = 1, then at R = 6 (throwaway branch, same commit plus the one-line R change).
 3. The Xcelium bundle on the VM, in parallel with step 2.
 4. Regenerate the reports and update the docs in a follow-up PR on the same change.
 

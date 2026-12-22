@@ -52,14 +52,12 @@ Tags:
   - Saved anyway: `46972497796`'s `pnr-reports` (they expire 2027-01-01) under `../pnr-artifacts/`.
 - [x] 6.2 **[edit]** Add `--pnr-prev DIR --pnr-prev-run-id N` to `sha3_ppa.py`. It emits the "SoC P&R: R = 6 against R = 1" section by reusing `pnr_comparable()` and the flow-settings comparison, with the CTS clustering exponent added to the compared settings. Rows: WNS/TNS per stage, worst path endpoints and whether each lies in `i_keccak_cvxif`/`i_keccak_mmio`, `grt` overflow and wirelength, and the routed outcome. Each side's R is stated in the section: the new run's from `iguana_pkg`, the earlier run's from a `--pnr-prev-rounds N` argument, and the generator refuses equal values. Verify on copies of task 1.1's artifacts: with one side's die line edited, it fails naming the die; with one side's `drt` budget edited, it fails naming that setting; with `--pnr-prev-rounds 1`, it fails on equal R. These are the rejection paths the spec scenarios require.
   *Done 2026-12-22.* `pnr_design_point_comparable()` reuses `pnr_comparable()` with per-side labels. The compared settings now also cover the CTS clustering exponent (the kept `cts-build` row) and `grt`'s `-critical_nets_percentage`/`-resistance_aware`. `pnr_metrics()` gains `grt` overflow, read from the `Total` row. `--pnr` now needs `--pnr-ref` or `--pnr-prev`, so this section can be generated before the reference requote. Tested on scratchpad fixtures (the chain merged, with a hand-written `Die:` line): the happy path reproduces the R = 6 figures (−11.67 ns at `grt`, 8,068 overflow edges, worst path in `i_keccak_cvxif`), and equal R, die, `drt` budget and a missing `--pnr-prev-rounds` each fail, naming the item. The arms-against-reference section still generates.
-- [ ] 6.3 **[long-run]** Dispatch the P&R lane on the merged commit, unchained, through `final`, with `cts_clustering_exponent=2` and `drt_end_iter=64` (the R = 6 chain's inputs). Verify that placement is legal after `dpl` and `cts`, and that the die is 7,478 × 6,538 µm. Download `pnr-reports`. Generate the section against task 1.1's artifacts. Then fill ADR-0005's measured outcome and verify that the generator accepted the pair.
-- [ ] 6.4 **[long-run]** *Only if task 6.1 or the generator rejects the R = 6 chain:* on a throwaway branch from the merged commit, with `KeccakRoundsPerCycle = 6`, dispatch the same P&R. Verify the same as 6.3, then generate the section from this pair.
+- [ ] 6.3 **[long-run]** Dispatch the P&R lane on the merged commit, unchained, through `final`, with `cts_clustering_exponent=2` and `drt_end_iter=64` (the R = 6 chain's inputs). Verify that placement is legal after `dpl` and `cts`, and that the die is 7,478 × 6,538 µm. Download `pnr-reports` to `../pnr-artifacts/<id>`.
+- [ ] 6.4 **[long-run]** *Required, since task 6.1 rejected the R = 6 chain:* on a throwaway branch from the merged commit, with `KeccakRoundsPerCycle = 6`, dispatch the same P&R. Verify the same as 6.3. Then generate `sha3-ppa.md` with `--pnr` (6.3) and `--pnr-prev` (this run, `--pnr-prev-rounds 6`), and no `--pnr-ref`. Verify that the generator accepts the pair, and that the energy section's achieved period names 6.3's run, its stage and its repair status. Fill ADR-0005's measured outcome.
 
-## 7. Arms against reference at R = 1 (design D4)
+## 7. Arms against reference (design D4)
 
-- [ ] 7.1 **[edit]** Rebase `pnr-reference-no-arms` onto the merged commit. Verify that its diff against it is still the same four files, and that `make pickle-all` elaborates with no `keccak_` module.
-- [ ] 7.2 **[long-run]** Dispatch the reference's P&R with the same inputs as task 6.3. Verify that placement is legal and the die is the same as 6.3's. Its synthesized netlist matches the earlier pre-coprocessor reference within the ABC noise band, or the deviation is recorded.
-- [ ] 7.3 **[edit]** Regenerate the "SoC place and route" section with `--pnr` (task 6.3) and `--pnr-ref` (task 7.2). Move the 2026-10 pair (`40081935481` / `40177828976`) under "earlier flow settings", dated. Update the energy section's achieved period from this pair. Verify that the generator runs clean, and that the period text names its stage and repair status.
+Dropped (user decision, 2026-12-22): no requote. The 2026-10 pair is carried by task 8.1 as dated text.
 
 ## 8. Thesis-facing docs
 
@@ -67,7 +65,8 @@ Tags:
   - "What was built": R = 1, `kperm` 25 cycles;
   - "Design space": the new rule and the R = 6 → R = 1 SoC result;
   - "Area" and "Timing" with the R = 1 figures;
-  - the crossover and speedup numbers from task 3.3.
+  - the crossover and speedup numbers from task 3.3;
+  - the 2026-10 arms-against-reference P&R figures (runs `40081935481` / `40177828976`), copied from the current `sha3-ppa.md` into a dated "earlier design point and flow (R = 6, old pad ring)" paragraph, since the regenerated report no longer has that section (design D4). The paragraph says that there is no current-flow reference at R = 1.
 
   Verify that every number in it matches a generated report. The doc's own rule is that the generated report wins.
 - [ ] 8.2 **[edit]** Update `docs/infra-plan.md`:

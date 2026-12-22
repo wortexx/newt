@@ -17,12 +17,12 @@ R = 6 chains six rounds of θ ρ π χ ι in one cycle: 7.67 ns of logic and 941
   - SoC cycle counts, with the message cached and uncached (Xcelium bundle on the restricted VM, then `sha3_eval.py` regenerates `sha3-ise.md` and `sha3-mmio-uncached.md`);
   - the power workloads' per-block pacing (`block-synth.mk` `POWER_ARGS_*`), set from those cycle counts, then block power and energy per byte for both blocks;
   - full-SoC synthesis with both arms (synth lane);
-  - SoC P&R with both arms (P&R lane), compared like for like with run `48740858196`. That run is the R = 6 point on the same flow and pad ring. If it cannot be compared like for like, R = 6 is re-run on the same commit (design D3).
-- **Requote the arms-against-reference P&R comparison at R = 1.** The thesis comparison (runs `40177828976` / `40081935481`) predates the current flow and pad ring. The spec requires both sides on the same flow revision, so the no-arms reference branch is rebased and re-run on the same commit as the R = 1 run.
+  - SoC P&R with both arms (P&R lane), compared like for like with run `48740858196`. That run was the R = 6 point on the same flow and pad ring, but it cannot be compared like for like, so R = 6 is re-run on the same commit (design D3, task 6.1).
+- **No arms-against-reference requote (user decision, 2026-12-22).** The thesis comparison against the SoC without SHA-3 hardware stays the 2026-10 pair (runs `40081935481` / `40177828976`, R = 6, the earlier flow and pad ring). Its artifacts have expired, so the generated report can no longer rebuild that section. Its figures move, dated, into `sha3-evaluation.md`. At R = 1 the arms' SoC cost is reported from SoC synthesis (per-instance area) and from the R = 6 → R = 1 P&R delta, not against a no-arms reference on the current flow.
 - **R = 6 results are kept, dated and labelled** as the earlier design point, not as superseded. Their placements were legal. The SoC-level R = 6 → R = 1 delta is itself a thesis result.
 - **Chip finishing.** The R = 1 P&R run is a different chip. Its `final` stage and the finishing steps (GDS, seal, minimal DRC, render) run as on every lane run. Phase 19 Stage D (fill, full DRC) moves to the new DEF once this change lands. Stage D's own artifacts are not edited here.
 
-Flow stages touched: **RTL** (one parameter in `hw/iguana_pkg.sv`), **sim** (Xcelium SoC re-measurement; the unit and Verilator SoC lanes run unchanged at the new value), **synth** (block power re-run, synth lane run), **backend** (two P&R lane runs: R = 1 both arms, and the rebased reference), plus the report generators and docs. **CI**: no workflow change. **sw**: no change.
+Flow stages touched: **RTL** (one parameter in `hw/iguana_pkg.sv`), **sim** (Xcelium SoC re-measurement; the unit and Verilator SoC lanes run unchanged at the new value), **synth** (block power re-run, synth lane run), **backend** (two P&R lane runs on one commit: both arms at R = 1, and at R = 6), plus the report generators and docs. **CI**: no workflow change. **sw**: no change.
 
 ## Capabilities
 
@@ -40,6 +40,6 @@ None.
 - **Flow and test inputs:** `target/ihp13/yosys/block-synth.mk` (`POWER_ARGS_*` pacing and its comment, usage examples), and the header comments in `hw/coproc/tb/tb_keccak_power.cpp` and `tb_keccak_mmio_power.cpp`.
 - **Generators:** `scripts/sha3_ppa.py` (selection rule, an R = 6 → R = 1 SoC section, wording that assumes R = 6 is the largest). `scripts/sha3_eval.py` reads R from `iguana_pkg` already.
 - **Docs:** `docs/results/sha3-ppa.md`, `sha3-ise.md` and `sha3-mmio-uncached.md` (regenerated), `docs/results/sha3-evaluation.md`, `hw/coproc/README.md`, `docs/infra-plan.md`, and a new `docs/adr/adr-0005-keccak-one-round-per-cycle.md`. That ADR revises the R choice recorded under ADR-0003's change.
-- **Reference branch:** `pnr-reference-no-arms` is rebased onto the commit of the R = 1 run. Its no-arms diff stays as it is.
-- **VM time:** one synth lane run and two full P&R runs (each more than 24 h), plus one Xcelium bundle run on the restricted VM, which the user runs by hand.
+- **Reference branch:** `pnr-reference-no-arms` is not touched.
+- **VM time:** one synth lane run and two full P&R runs (each more than 24 h; the R = 6 one because the existing R = 6 result is a four-run chain across an SDC change, task 6.1), plus one Xcelium bundle run on the restricted VM, which the user runs by hand.
 - **Risk:** WNS may not improve. Placement noise on this flow is several ns (Stage C: 1.1–4 ns from placement alone). The change reports the measured result either way, and keeps R = 1 for its area even if WNS does not move.
