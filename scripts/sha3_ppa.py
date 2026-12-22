@@ -9,8 +9,11 @@ Reads target/ihp13/yosys/block/keccak_cvxif_r<R>/metrics.json for every R in
 {1, 2, 3, 4, 6} (make synth-coproc-block BLOCK=keccak_cvxif ROUNDS_PER_CYCLE=<R>)
 and the R the SoC uses (iguana_pkg::KeccakRoundsPerCycle). It tabulates area,
 flip-flops, critical path, slack and kperm latency, and applies the selection
-rule: the largest R whose critical path leaves >= 20 % slack at the 11.0 ns
-constraint. The script fails if the SoC's R is not the one the rule selects.
+rule: among the R whose critical path leaves >= 20 % slack at the 11.0 ns
+constraint, the one with the smallest block area (change
+keccak-one-round-per-cycle, design D2; it replaced "the largest such R" after
+placement put the chained rounds on the SoC's critical path). The script
+fails if the SoC's R is not the one the rule selects.
 
 With --soc RUN_DIR --soc-ref REF_DIR (task 5.3) it adds the SoC synthesis
 section. Each directory holds a synth lane run's `synth-reports` artifact
@@ -53,6 +56,15 @@ the router's final count and iterations and the antenna checker's counts, or
 that the run has no routed design (change
 adopt-drc-clean-defaults-and-requote, design D5).
 
+With --pnr-prev DIR --pnr-prev-run-id N --pnr-prev-rounds R (change
+keccak-one-round-per-cycle, design D3), next to --pnr, it adds the SoC P&R
+comparison of the earlier design point (rounds per cycle R) against the
+current one (iguana_pkg's R), both with both arms: WNS/TNS per stage, where
+each worst path lies, grt congestion and wirelength, and the routed outcome.
+It refuses the pair unless both are legal after dpl and cts, share the die
+and every logged flow setting (the CTS clustering exponent and grt's
+timing-driven options included), and differ in R.
+
 With --pnr-repair DIR --pnr-ref-repair DIR (change
 bounded-grt-repair-measurement), each the `pnr-reports` artifact of a run
 that resumed one side's `grt` checkpoint with skip_grt_repair=0, it adds
@@ -68,6 +80,7 @@ Usage: scripts/sha3_ppa.py [--out docs/results/sha3-ppa.md]
                            [--soc-both RUN_DIR --soc-both-run-id N]
                            [--pnr RUN_DIR --pnr-ref REF_DIR]
                            [--pnr-run-id N --pnr-ref-run-id N]
+                           [--pnr-prev DIR --pnr-prev-run-id N --pnr-prev-rounds R]
                            [--pnr-repair DIR] [--pnr-ref-repair DIR]
                            [--pnr-repair-run-id N --pnr-ref-repair-run-id N]
                            [--achieved-period-ns T --achieved-period-source TEXT]
@@ -440,6 +453,8 @@ def pnr_metrics(d):
     dpl = (rep / "pnr_dpl.log").read_text(errors="replace")
     cts = (rep / "pnr_cts.log").read_text(errors="replace")
     total = re.findall(r"^Total\s+\d+\s+\d+\s+([\d.]+)%", grt, re.M)
+    overflow = re.findall(r"^Total\s+\d+\s+\d+\s+[\d.]+%\s+\d+\s*/\s*\d+\s*/\s*(\d+)",
+                          grt, re.M)
     metal3 = re.findall(r"^Metal3\s+\d+\s+\d+\s+([\d.]+)%", grt, re.M)
     wl = re.findall(r"GRT-0018\] Total wirelength: (\d+)", grt)
     util = re.search(r"DPL-0009\] Utilization: ([\d.]+)%", dpl)
@@ -452,6 +467,7 @@ def pnr_metrics(d):
         "grt_worst_path": pnr_worst_path(rep / "basilisk.grt.rpt"),
         "status": status, "timing": timing,
         "grt_demand_pct": float(total[-1]) if total else None,
+        "grt_overflow": int(overflow[-1]) if overflow else None,
         "grt_metal3_pct": float(metal3[-1]) if metal3 else None,
         "grt_wirelength_um": int(wl[-1]) if wl else None,
         "dpl_util_pct": float(util.group(1)) if util else None,
@@ -475,7 +491,8 @@ def pnr_status_rows(d):
 
 # The settings two runs must share (sha3-evaluation spec: the same flow
 # inputs), in the order the flow sentence names them.
-PNR_SETTINGS = ["gpl density", "grt Metal2 hold-back", "SRAM Metal5 hold-back",
+PNR_SETTINGS = ["gpl density", "CTS clustering exponent", "grt Metal2 hold-back",
+                "SRAM Metal5 hold-back", "grt critical nets", "grt resistance-aware",
                 "stop after", "drt iteration budget", "antenna repair"]
 
 
@@ -505,14 +522,30 @@ def pnr_flow_settings(d):
     drt_ok = [detail for stage, status, detail in rows if stage == "drt" and status == "ok"]
     drt = dict(kv.split("=", 1) for kv in (drt_ok[-1] if drt_ok else "").split() if "=" in kv)
     stop = [stage for stage, status, _ in rows if status == "stop-after"]
+    # CTS logs every tree build as `cts-build <n> exponent=<e> ...` and the
+    # one it kept as `cts-kept build=<n>` (stabilize-cts-tree-depth); None
+    # when cts was restored or predates those rows.
+    builds = {status: dict(kv.split("=", 1) for kv in detail.split() if "=" in kv)
+              for stage, status, detail in rows if stage == "cts-build"}
+    kept = [status.split("=", 1)[1] for stage, status, _ in rows
+            if stage == "cts-kept" and status.startswith("build=")]
+    exponent = builds.get(kept[-1], {}).get("exponent") if kept else None
     return {
         "settings": {
             "gpl density": logged(("pnr_gpl.log",),
                                   r"^Global placement target density: (\S+)$", None),
+            "CTS clustering exponent": exponent,
             "grt Metal2 hold-back": logged(
                 routing_logs, r"^Global routing layer adjustment: Metal2 ([^,\s]+),", "0.30"),
             "SRAM Metal5 hold-back": logged(
                 routing_logs, r"^SRAM Metal5 adjustment: (\S+) over \d+ regions$", "0"),
+            # grt's timing-driven options (public-io-ring 7.1), logged only
+            # when set; unset is OpenROAD's default.
+            "grt critical nets": logged(
+                ("pnr_grt.log",), r"^Global route: -critical_nets_percentage (\S+)$", "default"),
+            "grt resistance-aware": logged(
+                ("pnr_grt.log",), r"^Global route: -resistance_aware -res_aware_nets_percentage "
+                r"(\S+)$", "off"),
             "stop after": stop[-1] if stop else None,
             "drt iteration budget": drt.get("droute_end_iter"),
             "antenna repair": drt.get("antenna"),
@@ -627,14 +660,14 @@ def pnr_run_problems(m, name):
     return errors
 
 
-def pnr_comparable(run, ref, run_id, ref_id):
+def pnr_comparable(run, ref, run_id, ref_id, labels=("with both arms", "reference")):
     """Why the two P&R runs cannot be compared, one line per item, or [] when
     they can (sha3-evaluation spec: legal placement after dpl and cts on both
     sides, on the same die, with the same flow inputs). The drt settings are
     compared only when both runs' drt ended ok: a run whose drt failed keeps
     its grt figures comparable (design D4), and says it has no routed design."""
-    errors = (pnr_run_problems(run, f"run {run_id or '?'} (with both arms)")
-              + pnr_run_problems(ref, f"run {ref_id or '?'} (reference)"))
+    errors = (pnr_run_problems(run, f"run {run_id or '?'} ({labels[0]})")
+              + pnr_run_problems(ref, f"run {ref_id or '?'} ({labels[1]})"))
     if run["die"] and ref["die"] and run["die"] != ref["die"]:
         errors.append(f"die mismatch: run {run_id or '?'} '{run['die']}' against run "
                       f"{ref_id or '?'} '{ref['die']}'")
@@ -647,6 +680,92 @@ def pnr_comparable(run, ref, run_id, ref_id):
             errors.append(f"{k} mismatch: run {run_id or '?'} {a or 'not logged'} against "
                           f"run {ref_id or '?'} {b or 'not logged'}")
     return errors
+
+
+def pnr_design_point_comparable(new, prev, new_id, prev_id, new_r, prev_r):
+    """Why the earlier and current design points' P&R runs cannot be compared
+    (change keccak-one-round-per-cycle, sha3-evaluation spec "SoC-level
+    comparison when the design point changes"), or []: the same checks as the
+    arms-against-reference pair, and the two runs' rounds per cycle differ."""
+    errors = pnr_comparable(new, prev, new_id, prev_id,
+                            labels=(f"R = {new_r}", f"R = {prev_r}"))
+    if new_r == prev_r:
+        errors.append(f"both runs have R = {new_r}: the comparison needs two design points")
+    return errors
+
+
+def pnr_path_place(path):
+    """Where a worst path lies, for the design-point table."""
+    if not path:
+        return "not reported"
+    inst = sha3_instance(path)
+    where = f"inside `{inst}`" if inst else "outside both SHA-3 blocks"
+    return f"{path[2]:.2f} ns, {where}"
+
+
+def pnr_prev_section(new, prev, new_id, prev_id, new_r, prev_r, period):
+    """The SoC P&R of the earlier design point against the current one, both
+    with both arms on one flow (design D3)."""
+    def num(x, fmt):
+        return format(x, fmt) if x is not None else "—"
+
+    def delta(a, b, fmt):
+        return format(a - b, "+" + fmt) if a is not None and b is not None else "—"
+
+    out = [
+        f"## SoC place and route: R = {prev_r} against R = {new_r}",
+        "",
+        f"P&R lane run {prev_id or '?'} (both SHA-3 arms at R = {prev_r}, the earlier design "
+        f"point) against run {new_id or '?'} (both arms at R = {new_r}, `iguana_pkg`'s "
+        "value). Only the rounds per cycle differ: the same die "
+        f"{new['die']}, {new['legalizer'] or '?'} legalizer, placement legal after `dpl` and "
+        f"`cts` on both, {pnr_settings_text(new)}. Corner: `tt` (`typ_1p20V_25C`). "
+        f"Constraint: {period:.1f} ns. `grt` figures are before post-route repair.",
+        "",
+        f"| | R = {prev_r} | R = {new_r} | change |",
+        "|---|---:|---:|---:|",
+    ]
+    for st in PNR_STAGES:
+        if st in new["timing"] and st in prev["timing"]:
+            (nw, nt), (pw, pt) = new["timing"][st], prev["timing"][st]
+            label = "`grt`, before post-route repair" if st == "grt" else f"`{st}`"
+            out.append(f"| WNS / TNS after {label} (ns) | {pw:.2f} / {pt:,.0f} | "
+                       f"{nw:.2f} / {nt:,.0f} | {nw - pw:+.2f} / {nt - pt:+,.0f} |")
+    out += [
+        f"| worst path after `grt` | {pnr_path_place(prev['grt_worst_path'])} | "
+        f"{pnr_path_place(new['grt_worst_path'])} | |",
+        f"| `grt` overflow (edges) | {num(prev['grt_overflow'], ',')} | "
+        f"{num(new['grt_overflow'], ',')} | {delta(new['grt_overflow'], prev['grt_overflow'], ',')} |",
+        f"| `grt` total demand | {num(prev['grt_demand_pct'], '.2f')} % | "
+        f"{num(new['grt_demand_pct'], '.2f')} % | |",
+        f"| `grt` wirelength (µm) | {num(prev['grt_wirelength_um'], ',')} | "
+        f"{num(new['grt_wirelength_um'], ',')} | "
+        f"{delta(new['grt_wirelength_um'], prev['grt_wirelength_um'], ',')} |",
+        f"| utilization entering `dpl` (`DPL-0009`) | {num(prev['dpl_util_pct'], '.1f')} % | "
+        f"{num(new['dpl_util_pct'], '.1f')} % | |",
+        f"| `drt` router violations | {pnr_routed_text(prev)} | {pnr_routed_text(new)} | |",
+        f"| antenna violations after `drt` (nets / pins) | {pnr_antenna_text(prev)} | "
+        f"{pnr_antenna_text(new)} | |",
+        "",
+    ]
+    paths = [(f"R = {prev_r}", prev["grt_worst_path"]), (f"R = {new_r}", new["grt_worst_path"])]
+    out.append("Worst paths after `grt`: " + "; ".join(
+        f"{label}, `{p[0]}` to `{p[1]}`" if p else f"{label}, not reported"
+        for label, p in paths) + ".")
+    out.append("")
+    nw = new["timing"].get("grt", (None,))[0]
+    pw = prev["timing"].get("grt", (None,))[0]
+    in_block = any(sha3_instance(p) for _, p in paths)
+    if nw is not None and pw is not None and nw <= pw:
+        out.append(f"WNS after `grt` did not improve at R = {new_r} ({nw - pw:+.2f} ns). "
+                   "The figures are reported as measured.")
+    if not in_block:
+        out.append("Neither worst path lies in a SHA-3 block, so the WNS change is not "
+                   "attributed to the blocks: placement alone moves it by several ns on this "
+                   "flow (`docs/infra-plan.md`, Phase 19 Stage C).")
+    out += ["", "Caveats: one run each. Any netlist change re-places the whole SoC, so the "
+            "delta includes placement differences as well as the datapath.", ""]
+    return out
 
 
 def pnr_cts_overlaps(cts_log, rpt):
@@ -805,6 +924,12 @@ def pnr_settings_text(run):
              f"`grt` Metal2 hold-back {st['grt Metal2 hold-back'] or 'not logged'}",
              "no SRAM Metal5 hold-back" if m5 is not None and float(m5) == 0
              else f"SRAM Metal5 hold-back {m5 or 'not logged'}"]
+    if st.get("CTS clustering exponent") not in (None, "default"):
+        parts.insert(1, f"CTS clustering exponent {st['CTS clustering exponent']}")
+    if st.get("grt critical nets") not in (None, "default"):
+        parts.append(f"`grt` `-critical_nets_percentage {st['grt critical nets']}`")
+    if st.get("grt resistance-aware") not in (None, "off"):
+        parts.append(f"`grt` resistance-aware for {st['grt resistance-aware']} % of nets")
     antenna = {"jumper": "jumper-only antenna repair", "full": "full antenna repair",
                "skipped": "no antenna repair"}
     if st["drt iteration budget"]:
@@ -1097,6 +1222,11 @@ def main(argv=None):
     ap.add_argument("--pnr-ref", help="pnr-reports artifact dir of the reference P&R run")
     ap.add_argument("--pnr-run-id", help="P&R lane run id of --pnr, for the report")
     ap.add_argument("--pnr-ref-run-id", help="P&R lane run id of --pnr-ref, for the report")
+    ap.add_argument("--pnr-prev", help="pnr-reports artifact dir of the earlier design point's "
+                    "P&R run, both arms (change keccak-one-round-per-cycle)")
+    ap.add_argument("--pnr-prev-run-id", help="P&R lane run id of --pnr-prev, for the report")
+    ap.add_argument("--pnr-prev-rounds", type=int,
+                    help="rounds per cycle of --pnr-prev (the current one is iguana_pkg's)")
     ap.add_argument("--pnr-repair", help="pnr-reports artifact dir of the post-route repair "
                     "run that resumed --pnr's grt checkpoint (change "
                     "bounded-grt-repair-measurement)")
@@ -1126,7 +1256,8 @@ def main(argv=None):
     period = rows[0]["clock_period_ns"]
     eligible = [m["rounds_per_cycle"] for m in rows
                 if m["worst_slack_ns"] >= MIN_SLACK_FRACTION * period]
-    selected = max(eligible)
+    area = {m["rounds_per_cycle"]: m["area_um2"] for m in rows}
+    selected = min(eligible, key=lambda r: area[r])
     soc = soc_rounds_per_cycle()
     if soc != selected:
         sys.exit(f"sha3_ppa: iguana_pkg uses R={soc}, the rule selects R={selected}")
@@ -1159,30 +1290,48 @@ def main(argv=None):
                    f"{m['kperm_cycles']} |")
     out += [
         "",
-        f"**Selected: R = {selected}** (`iguana_pkg::KeccakRoundsPerCycle`). Rule: the "
-        f"largest R whose critical path leaves ≥ {MIN_SLACK_FRACTION * 100:.0f} % slack at "
-        f"{period:.1f} ns, i.e. ≥ {MIN_SLACK_FRACTION * period:.1f} ns. Eligible: "
-        f"{', '.join(map(str, eligible))}.",
+        f"**Selected: R = {selected}** (`iguana_pkg::KeccakRoundsPerCycle`). Rule: among "
+        f"the R whose critical path leaves ≥ {MIN_SLACK_FRACTION * 100:.0f} % slack at "
+        f"{period:.1f} ns (≥ {MIN_SLACK_FRACTION * period:.1f} ns), the one with the smallest "
+        f"block area. Eligible: {', '.join(map(str, eligible))}. Reason: placed SoC timing "
+        "put the multi-round datapath on the critical path, so the slack left in block "
+        "synthesis was not free speed. The rule therefore favours area over `kperm` latency "
+        "(change `keccak-one-round-per-cycle`, ADR-0005). The earlier rule, the largest "
+        "eligible R, had selected R = 6.",
         "",
-        "Caveats: the timing is pre-placement. Wires and placement will cut the slack, which "
-        "the SoC-level place and route (task 5.4) measures. The selected R buys the shortest "
-        "`kperm` for the most area: about 3.5× the R = 1 block. The per-block cycle effect is "
-        "in `docs/results/sha3-ise.md`, measured at this R.",
+        "Caveats: the timing is pre-placement. Wires and placement cut the slack, which the "
+        "SoC-level place and route measures. The selected R gives the longest `kperm` for "
+        "the least area. The per-block cycle effect is in `docs/results/sha3-ise.md`, "
+        "measured at this R.",
         "",
     ]
     power = BLOCK_DIR / f"keccak_cvxif_r{selected}" / "power.json"
     if power.exists():
         out += power_section(json.loads(power.read_text()))
-    if bool(a.pnr) != bool(a.pnr_ref):
-        sys.exit("sha3_ppa: --pnr and --pnr-ref go together")
-    if (a.pnr_repair or a.pnr_ref_repair) and not a.pnr:
+    if a.pnr_ref and not a.pnr:
+        sys.exit("sha3_ppa: --pnr-ref needs --pnr")
+    if a.pnr and not (a.pnr_ref or a.pnr_prev):
+        sys.exit("sha3_ppa: --pnr needs --pnr-ref (the reference) or --pnr-prev "
+                 "(the earlier design point)")
+    if (a.pnr_repair or a.pnr_ref_repair) and not a.pnr_ref:
         sys.exit("sha3_ppa: --pnr-repair and --pnr-ref-repair need --pnr and --pnr-ref")
     pnr_run = pnr_metrics(a.pnr) if a.pnr else None
     pnr_ref = pnr_metrics(a.pnr_ref) if a.pnr_ref else None
-    if pnr_run:
+    if pnr_ref:
         errors = pnr_comparable(pnr_run, pnr_ref, a.pnr_run_id, a.pnr_ref_run_id)
         if errors:
             sys.exit("sha3_ppa: the P&R runs are not comparable:\n  " + "\n  ".join(errors))
+    pnr_prev = None
+    if a.pnr_prev:
+        if not pnr_run or a.pnr_prev_rounds is None:
+            sys.exit("sha3_ppa: --pnr-prev needs --pnr (the current design point) and "
+                     "--pnr-prev-rounds")
+        pnr_prev = pnr_metrics(a.pnr_prev)
+        errors = pnr_design_point_comparable(pnr_run, pnr_prev, a.pnr_run_id,
+                                             a.pnr_prev_run_id, soc, a.pnr_prev_rounds)
+        if errors:
+            sys.exit("sha3_ppa: the design-point P&R runs are not comparable:\n  "
+                     + "\n  ".join(errors))
     repair = pnr_repair_metrics(a.pnr_repair) if a.pnr_repair else None
     ref_repair = pnr_repair_metrics(a.pnr_ref_repair) if a.pnr_ref_repair else None
     repaired = pnr_repair_done(repair, ref_repair)
@@ -1198,10 +1347,13 @@ def main(argv=None):
     out += energy_section(power.parent, achieved, achieved_src)
     out += mmio_section(selected, next(m for m in rows if m["rounds_per_cycle"] == selected),
                         achieved)
-    if pnr_run:
+    if pnr_ref:
         out += pnr_section(pnr_run, pnr_ref, a.pnr_run_id, a.pnr_ref_run_id,
                            period, repair, ref_repair,
                            (a.pnr_repair_run_id, a.pnr_ref_repair_run_id))
+    if pnr_prev:
+        out += pnr_prev_section(pnr_run, pnr_prev, a.pnr_run_id, a.pnr_prev_run_id, soc,
+                                a.pnr_prev_rounds, period)
     if a.soc:
         out += soc_section(soc_metrics(a.soc), soc_metrics(a.soc_ref), a.soc_run_id,
                            a.soc_ref_run_id)

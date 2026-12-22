@@ -93,8 +93,11 @@ waiting for its result (found when the optimised sponge first placed `kperm` rig
 `kxor`). An instruction reaching an empty queue with the datapath idle executes in its
 issue cycle, so `kclr`, `kxor`, `krd` and `shatr` still deliver a registered result one
 cycle after issue. `kperm` takes
-`24 / RoundsPerCycle + 1` cycles, i.e. 25 / 13 / 9 / 7 / 5 for `RoundsPerCycle` = 1 / 2 / 3 / 4 / 6
-(`iguana_pkg::KeccakRoundsPerCycle` selects the SoC value).
+`24 / RoundsPerCycle + 1` cycles, i.e. 25 / 13 / 9 / 7 / 5 for `RoundsPerCycle` = 1 / 2 / 3 / 4 / 6.
+`iguana_pkg::KeccakRoundsPerCycle` selects the SoC value, **1** since change
+`keccak-one-round-per-cycle` ([ADR-0005](../../docs/adr/adr-0005-keccak-one-round-per-cycle.md)), so
+`kperm` takes 25 cycles on the SoC. It was 6 (5 cycles) until then: placement put that
+datapath's six chained rounds on the SoC's critical path.
 
 ## Operating constraint: no interrupts or late exceptions during a sequence
 
@@ -161,7 +164,7 @@ changes nothing.
 **While `BUSY`, writes and `STATE` reads are held**: the memory grant is
 withheld until the permutation ends, and then they apply in order. Software
 and the iDMA therefore need no flow control of their own, and `STATUS` stays
-readable for polling. A permutation takes `24 / RoundsPerCycle` cycles. The
+readable for polling. A permutation takes `24 / RoundsPerCycle` cycles, 24 on the SoC. The
 accelerator has no interrupt; completion is polled.
 
 **Driver modes** (`sw/lib/sha3.c`):

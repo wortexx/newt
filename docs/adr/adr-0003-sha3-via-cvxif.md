@@ -109,7 +109,8 @@ message length. `Zknh` is not implemented.**
   - `krd`: read a lane, which is also how software saves the state.
   - `shatr`: one Keccak-f round, the paper's semantics.
   - `kperm`: the full 24-round permutation, multi-cycle, with a synthesis-time
-    rounds-per-cycle knob of 1, 2, 3, 4 or 6.
+    rounds-per-cycle knob of 1, 2, 3, 4 or 6. The SoC value was 6 from task
+    5.1, and has been 1 since [ADR-0005](adr-0005-keccak-one-round-per-cycle.md).
 
   The paper's single `shatr` cannot work alone on this core: the port is too
   narrow and has no memory channel. Non-writing instructions require `rd = x0`.
@@ -278,3 +279,5 @@ message length. `Zknh` is not implemented.**
   offload), `core/scoreboard.sv` (forwarding), `core/cvxif_fu.sv` and
   `core/issue_read_operands.sv` (no kill); Cheshire `hw/cheshire_pkg.sv`
   (`gen_cva6_cfg`).
+- **REF-009**: [ADR-0005](adr-0005-keccak-one-round-per-cycle.md): the SoC's
+  rounds-per-cycle value moved from 6 to 1.
