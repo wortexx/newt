@@ -9,8 +9,11 @@ Reads target/ihp13/yosys/block/keccak_cvxif_r<R>/metrics.json for every R in
 {1, 2, 3, 4, 6} (make synth-coproc-block BLOCK=keccak_cvxif ROUNDS_PER_CYCLE=<R>)
 and the R the SoC uses (iguana_pkg::KeccakRoundsPerCycle). It tabulates area,
 flip-flops, critical path, slack and kperm latency, and applies the selection
-rule: the largest R whose critical path leaves >= 20 % slack at the 11.0 ns
-constraint. The script fails if the SoC's R is not the one the rule selects.
+rule: among the R whose critical path leaves >= 20 % slack at the 11.0 ns
+constraint, the one with the smallest block area (change
+keccak-one-round-per-cycle, design D2; it replaced "the largest such R" after
+placement put the chained rounds on the SoC's critical path). The script
+fails if the SoC's R is not the one the rule selects.
 
 With --soc RUN_DIR --soc-ref REF_DIR (task 5.3) it adds the SoC synthesis
 section. Each directory holds a synth lane run's `synth-reports` artifact
@@ -1126,7 +1129,8 @@ def main(argv=None):
     period = rows[0]["clock_period_ns"]
     eligible = [m["rounds_per_cycle"] for m in rows
                 if m["worst_slack_ns"] >= MIN_SLACK_FRACTION * period]
-    selected = max(eligible)
+    area = {m["rounds_per_cycle"]: m["area_um2"] for m in rows}
+    selected = min(eligible, key=lambda r: area[r])
     soc = soc_rounds_per_cycle()
     if soc != selected:
         sys.exit(f"sha3_ppa: iguana_pkg uses R={soc}, the rule selects R={selected}")
@@ -1159,15 +1163,19 @@ def main(argv=None):
                    f"{m['kperm_cycles']} |")
     out += [
         "",
-        f"**Selected: R = {selected}** (`iguana_pkg::KeccakRoundsPerCycle`). Rule: the "
-        f"largest R whose critical path leaves ≥ {MIN_SLACK_FRACTION * 100:.0f} % slack at "
-        f"{period:.1f} ns, i.e. ≥ {MIN_SLACK_FRACTION * period:.1f} ns. Eligible: "
-        f"{', '.join(map(str, eligible))}.",
+        f"**Selected: R = {selected}** (`iguana_pkg::KeccakRoundsPerCycle`). Rule: among "
+        f"the R whose critical path leaves ≥ {MIN_SLACK_FRACTION * 100:.0f} % slack at "
+        f"{period:.1f} ns (≥ {MIN_SLACK_FRACTION * period:.1f} ns), the one with the smallest "
+        f"block area. Eligible: {', '.join(map(str, eligible))}. Reason: placed SoC timing "
+        "put the multi-round datapath on the critical path, so the slack left in block "
+        "synthesis was not free speed. The rule therefore favours area over `kperm` latency "
+        "(change `keccak-one-round-per-cycle`, ADR-0005). The earlier rule, the largest "
+        "eligible R, had selected R = 6.",
         "",
-        "Caveats: the timing is pre-placement. Wires and placement will cut the slack, which "
-        "the SoC-level place and route (task 5.4) measures. The selected R buys the shortest "
-        "`kperm` for the most area: about 3.5× the R = 1 block. The per-block cycle effect is "
-        "in `docs/results/sha3-ise.md`, measured at this R.",
+        "Caveats: the timing is pre-placement. Wires and placement cut the slack, which the "
+        "SoC-level place and route measures. The selected R gives the longest `kperm` for "
+        "the least area. The per-block cycle effect is in `docs/results/sha3-ise.md`, "
+        "measured at this R.",
         "",
     ]
     power = BLOCK_DIR / f"keccak_cvxif_r{selected}" / "power.json"

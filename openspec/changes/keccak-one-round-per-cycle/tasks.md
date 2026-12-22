@@ -9,19 +9,20 @@ Tags:
 
 - [x] 1.1 **[edit]** Download the `pnr-reports` artifacts of `48740858196`, `48214832336` and `47901066235` (`gh run download <id> -n pnr-reports -D ../pnr-artifacts/<id>`) before they expire around 2027-01-10. Verify that each directory holds the logs and reports `sha3_ppa.py`'s `pnr_metrics()` reads: `report_metrics` at `grt`, the `dpl`/`cts` logs, and the status file.
   *Done 2026-12-22.* Saved under `../pnr-artifacts/<id>/`. Across the chain, the files `pnr_metrics()` reads are all present but split: `dpl` (log and report) only in `47901066235`, `cts`/`grt` in `48214832336` (and `47901066235`'s pre-resume copies), and only `final` plus a status of `skipped resume` for every earlier stage in `48740858196`. Task 6.2 therefore has to assemble the R = 6 side from the chain (`dpl` from `47901066235`, `cts` onward from `48214832336`), or task 6.4's fallback runs.
-- [ ] 1.2 **[edit]** Check that the R = 6 block results the report keeps are present locally: `target/ihp13/yosys/block/keccak_{cvxif,mmio}_r6/` with metrics and power JSONs. Copy them to `../pnr-artifacts/block-r6/`, because the R = 1 power re-run overwrites only `_r1`, but a clean checkout has neither. Verify with `ls` against the files `sha3_ppa.py` opens for R = 6.
+- [x] 1.2 **[edit]** Check that the R = 6 block results the report keeps are present locally: `target/ihp13/yosys/block/keccak_{cvxif,mmio}_r6/` with metrics and power JSONs. Copy them to `../pnr-artifacts/block-r6/`, because the R = 1 power re-run overwrites only `_r1`, but a clean checkout has neither. Verify with `ls` against the files `sha3_ppa.py` opens for R = 6.
+  *Done 2026-12-22.* Both directories are copied to `../pnr-artifacts/block-r6/` (17 MB and 28 MB): `metrics.json`, `power*.json`, `power*.rpt`, `sta.rpt`, `yosys.log`, `reports/` and the netlists. The SAIFs (39 MB each) and `glsim_build/` are left out. The generator does not read them, and both can be regenerated from the kept netlists.
 
 ## 2. RTL and selection rule (design D1, D2)
 
 - [ ] 2.1 **[edit]** In `hw/iguana_pkg.sv`, set `KeccakRoundsPerCycle = 1` and rewrite its comment: the new rule, a pointer to this change and to ADR-0005. Verify that `make ig-coproc-unit` passes. It already covers R = 1 for both blocks, so this guards against regressions in the shared sources.
-- [ ] 2.2 **[edit]** In `scripts/sha3_ppa.py`:
+- [x] 2.2 **[edit]** In `scripts/sha3_ppa.py`:
   - replace `selected = max(eligible)` with the smallest-area eligible R;
   - update the module docstring, the "Selected" sentence (rule, floor, eligible values, reason) and the caveat text that assumes the largest R;
   - keep the exit when `iguana_pkg` disagrees, with both values in the message.
 
   Verify on the local block results: the generator selects R = 1 with `iguana_pkg` at 1. With the package temporarily at 6, it exits naming R = 6 and R = 1.
-- [ ] 2.3 **[edit]** Update `hw/coproc/README.md` (the `kperm` timing paragraph: the SoC now uses R = 1, `kperm` 25 cycles, permutation 24) and the R = 6 usage examples in `block-synth.mk`'s comments. Verify with `git grep -n "R = 6\|=6\b" -- hw target/ihp13/yosys`, which then hits only historical, dated statements.
-- [ ] 2.4 **[edit]** Write `docs/adr/adr-0005-keccak-one-round-per-cycle.md` in the format of ADR-0003/0004. It covers the decision, the evidence (block sweep, Stage C's worst path in the round XOR chain), the alternatives (keep R = 6, R = 2–4, split R per arm), and a "measured outcome" placeholder that task 6.3 fills. Link it from ADR-0003's consequences. Verify that the links resolve.
+- [x] 2.3 **[edit]** Update `hw/coproc/README.md` (the `kperm` timing paragraph: the SoC now uses R = 1, `kperm` 25 cycles, permutation 24) and the R = 6 usage examples in `block-synth.mk`'s comments. Verify with `git grep -n "R = 6\|=6\b" -- hw target/ihp13/yosys`, which then hits only historical, dated statements.
+- [x] 2.4 **[edit]** Write `docs/adr/adr-0005-keccak-one-round-per-cycle.md` in the format of ADR-0003/0004. It covers the decision, the evidence (block sweep, Stage C's worst path in the round XOR chain), the alternatives (keep R = 6, R = 2–4, split R per arm), and a "measured outcome" placeholder that task 6.3 fills. Link it from ADR-0003's consequences. Verify that the links resolve.
 - [ ] 2.5 **[edit]** Open the PR. Verify that the fast lane is green: `lint`, `sw`, `sim-unit`, `synth-coproc`, and `sim-soc`, which runs the SHA-3 KATs on the Verilator SoC at R = 1.
 
 ## 3. SoC cycle counts at R = 1 (design D5)

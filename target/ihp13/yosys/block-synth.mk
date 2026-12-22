@@ -140,9 +140,9 @@ synth-coproc-all:
 #   5. block_power_metrics.py writes power.json (power, annotated fraction,
 #      workload, energy per block).
 #
-#   make power-coproc-block BLOCK=keccak_cvxif ROUNDS_PER_CYCLE=6
+#   make power-coproc-block BLOCK=keccak_cvxif ROUNDS_PER_CYCLE=1
 #       steps 1-5 for the task 5.2 workload (power.json)
-#   make power-coproc-workloads BLOCK=keccak_cvxif ROUNDS_PER_CYCLE=6
+#   make power-coproc-workloads BLOCK=keccak_cvxif ROUNDS_PER_CYCLE=1
 #       steps 1-2 once, then 3-5 for every POWER_WORKLOADS entry
 #       (power_<name>.json; task 5.5)
 #   make power-coproc-run BLOCK=... ROUNDS_PER_CYCLE=... WORKLOAD=<name>
