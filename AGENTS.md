@@ -131,6 +131,12 @@ make ig-sim-rtl        # or ig-sim-sv2v / ig-sim-synth, each with an optional -g
 # (see target/verilator/README.md for status/plusargs/coverage)
 make ig-sim-verilator
 
+# SHA-3 cycle benchmarks on Verilator (BENCH_ELF_DIR=<bundle>/elf for the
+# Xcelium bundle's ELFs; ~25 min native, hours under emulation), then check
+# them against the Xcelium results (see target/verilator/README.md)
+make ig-sim-verilator-bench
+scripts/sha3_crosscheck.py --ref <xcelium results> --test target/verilator/out/bench
+
 # or Cadence Xcelium on the restricted VM: build one self-contained archive
 # here, run ./run.sh inside it on the VM, copy one results archive back
 # (see target/xcelium/README.md)

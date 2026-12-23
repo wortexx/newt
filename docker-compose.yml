@@ -1,13 +1,18 @@
 version: '3'
 
+# The repository is mounted at its own host path, not at a fixed /app: Bender
+# names its dependency checkouts after the absolute repository path, so with a
+# different path inside the container it treats checkouts made on the host as
+# stale, removes them and re-clones (which fails on macOS bind mounts with
+# git's "hardlink different from source"). REPO_DIR is set by ./use-docker.sh.
 services:
   newt-eda:
     image: ghcr.io/wortexx/newt-eda:dev
     user: "${UID}:${GID}"
     volumes:
-      - ./:/app
-      - /app/docker # exclude docker folder
+      - ${REPO_DIR:?set REPO_DIR to the repository path - run ./use-docker.sh}:${REPO_DIR}
+      - ${REPO_DIR}/docker # exclude docker folder
     stdin_open: true
     tty: true
     command: /bin/bash
-    working_dir: /app
+    working_dir: ${REPO_DIR}

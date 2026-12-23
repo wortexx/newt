@@ -2,7 +2,7 @@
 
 This is the evaluation summary of OpenSpec change `sha3-cvxif-coprocessor`. It
 assembles results; it measures nothing new. Every number below comes from one of
-the three generated reports, which carry the full tables, fits and provenance:
+the four generated reports, which carry the full tables, fits and provenance:
 
 - [`sha3-ise.md`](sha3-ise.md): cycles, speedups, rotate share, ISE vs MMIO with
   the message in the D-cache (`scripts/sha3_eval.py`, Xcelium run P).
@@ -10,6 +10,10 @@ the three generated reports, which carry the full tables, fits and provenance:
   evicted from the D-cache (`scripts/sha3_eval.py`, Xcelium run P).
 - [`sha3-ppa.md`](sha3-ppa.md): the R sweep, block power and energy, SoC
   synthesis and P&R (`scripts/sha3_ppa.py`).
+- [`sha3-verilator-crosscheck.md`](sha3-verilator-crosscheck.md): the run P
+  benchmark ELFs re-run on the open Verilator model and compared point by
+  point with Xcelium (`scripts/sha3_crosscheck.py`, change
+  `verilator-bench-crosscheck`).
 
 When this summary and a generated report disagree, the generated report wins.
 
@@ -383,6 +387,52 @@ exercise. Closing it would need a core change (`x_commit_kill` from the
 scoreboard), which this work rules out by design. It is listed as future work
 (documented in [`hw/coproc/README.md`](../../hw/coproc/README.md)).
 
+## Simulator cross-check
+
+Every cycle figure above comes from Cadence Xcelium. To show that they do not
+depend on a commercial simulator, the two benchmark programs of run P were
+re-run, as the same ELFs (sha256 `dd757dfe…` and `55a9ce93…`), on the
+open-source Verilator model of the same `iguana_soc` RTL (`make
+ig-sim-verilator-bench`). Both passed with 0 digest mismatches.
+[`sha3-verilator-crosscheck.md`](sha3-verilator-crosscheck.md) has every point.
+
+**What matched exactly:**
+
+- retired instructions (`minstret`), at all 120 points of both regimes;
+- warm `ise-kperm` cycles, in all four variants;
+- the per-block slope `b` of every warm fit except `sw-xkcp-opt64`, and of
+  every uncached fit;
+- every ISE-versus-MMIO crossover with its measured bracket: `mmio-dma`
+  becomes cheaper than `ise-kperm` from 64 blocks and than `ise-shatr` from
+  15 blocks (uncached), and there is no crossover anywhere else.
+
+**What agreed within tolerance:**
+
+- cycles at 36 of 120 points, by at most 3.01 % warm (SHA3-384
+  `sw-xkcp-opt64`, 104 B) and 1.59 % uncached (`ise-shatr`, 1,088 B);
+- the mean speedups. Of the six "mean of 8" values in the Speedups table,
+  four are unchanged; `shatr`/`ref64` moves from 366× to 367× and
+  `shatr`/`opt64` from 75× to 76×. `kperm`/`opt64` moves from 113× / 153×
+  to 112× / 155× (short / long) and still averages 133×.
+
+The cross-check requires identical instruction counts, cycles within 5 % per
+point, mean speedups within 2 % and identical crossover brackets.
+
+**Why cycles differ.** The identical instruction counts show that both
+simulators execute the same program, so the differences come from the memory
+system's timing. CVA6's caches advance their replacement LFSRs only on a
+refill into a full set (`cva6_icache.sv`, `wt_dcache_missunit.sv`), not every
+cycle. One cycle's difference in refill timing therefore changes which way is
+evicted. Speculative fetch makes I-cache misses timing-dependent, so the
+divergence cascades. What causes the first difference was not established;
+candidates are the phase of the testbench's JTAG end-of-computation polling,
+and Xcelium's 4-state X initialisation against Verilator's 2-state. The effect
+concentrates where the I-cache does not hold the code (the fully unrolled
+`sw-xkcp-opt64` permutation) and in the uncached runs. Xcelium alone shows the
+same size of spread: differently built `sha3_bench` ELFs gave 16,794 to 17,310
+cycles for one-block SHA3-256 `opt64` (runs E, J, L, P), about 3 % from code
+layout alone. Verilator's 16,865 lies inside that range.
+
 ## Limitations
 
 - **Provenance.** The cycle figures come from Xcelium run P, a bundle built
@@ -425,3 +475,5 @@ scoreboard), which this work rules out by design. It is listed as future work
 | Timing and power with a stated measurement stage | Timing; power and energy (stage, corner, workload, annotated activity; the unavailable SoC power is named with its reason) |
 | SoC P&R comparison from legal, like-for-like placements | Timing (legality, shared die and flow, the reference netlist's deviation, the routed outcome, the earlier-settings and superseded pairs) |
 | Measured ISE-versus-MMIO crossover | ISE vs MMIO crossover (bracketed points; "none" stated with the range) |
+| Open-simulator cross-check of the cycle counts | Simulator cross-check; `sha3-verilator-crosscheck.md` (same ELFs, tolerances, provenance of both runs) |
+| Derived figures agree between simulators | Simulator cross-check (mean speedups, crossover brackets) |

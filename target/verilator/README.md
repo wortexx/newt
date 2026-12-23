@@ -101,6 +101,65 @@ should fail with an **even** exit code. Odd codes are erased by Cheshire's
 crt0/boot ROM handshake before the end-of-computation poll sees them, and the
 run then times out instead of failing (`docs/infra-plan.md` Phase 16).
 
+## SHA-3 cycle benchmarks and the cross-check against Xcelium
+
+`make ig-sim-verilator-bench` runs the two cycle benchmarks on the model in
+parallel. These are the programs behind every reported cycle figure
+(`docs/results/sha3-ise.md`, `sha3-mmio-uncached.md`):
+
+- `sha3_bench.spm`: warm caches;
+- `sha3_bench_long.spm`: the message is evicted from the D-cache.
+
+The target writes into `BENCH_OUT`, in the layout `scripts/sha3_eval.py`
+reads:
+
+```text
+target/verilator/out/bench/        (BENCH_OUT; gitignored)
+  MANIFEST                         commit, dirty flag, Bender.lock hash, Verilator
+                                   version, per-test budget/wall time/exit code,
+                                   sha256 of each ELF
+  sha3_bench.spm/run.log           full simulator output (JTAG, UART, verdict)
+  sha3_bench_long.spm/run.log
+```
+
+The target exits non-zero if either program fails, has a digest mismatch or
+exceeds its cycle budget. Both logs and the MANIFEST are written either way.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BENCH_ELF_DIR` | `sw/tests` | Directory holding the two ELFs. Set it to an extracted Xcelium bundle's `elf/` to run the very binaries behind the reported figures. Changing it never rebuilds the model |
+| `BENCH_OUT` | `target/verilator/out/bench` | Output directory |
+| `BENCH_TIMEOUT_sha3_bench` | `60000000` | Sys-clock cycle budget (the program takes 28.11M) |
+| `BENCH_TIMEOUT_sha3_bench_long` | `40000000` | Sys-clock cycle budget (the program takes 18.35M) |
+
+To compare with the Xcelium results of the same bundle:
+
+```bash
+tar -C /tmp -xzf newt-xrun-<sha>.tar.gz newt-xrun-<sha>/elf
+make ig-sim-verilator-bench BENCH_ELF_DIR=/tmp/newt-xrun-<sha>/elf
+scripts/sha3_crosscheck.py --ref target/xcelium/out/<results dir> \
+    --test target/verilator/out/bench --out docs/results/sha3-verilator-crosscheck.md
+```
+
+`scripts/sha3_crosscheck.py` requires:
+
+- identical retired-instruction counts;
+- cycle counts within 5 % per point;
+- mean Table I speedups within 2 %;
+- identical crossover brackets.
+
+The two simulators do not agree cycle for cycle where cache refills and
+evictions decide the timing (mostly `sw-xkcp-opt64` and the uncached runs).
+See `docs/results/sha3-evaluation.md`, "Simulator cross-check". Compare the
+**same ELFs** on both sides: separately built ELFs move the `opt64` cycle
+counts by code layout alone, and the report flags differing ELF hashes.
+
+**Run time.** Native amd64 runs at about 31k cycles/s, so about 15 min for
+`sha3_bench` and 10 min for `sha3_bench_long`, run in parallel. On Apple
+silicon the `newt-eda` image runs under amd64 emulation at about 2.2k
+cycles/s: 3 h 24 min and 2 h 22 min, plus about 23 min to build the model.
+Prefer a Linux amd64 host for this target.
+
 ## Known environment gotcha (local Docker/virtiofs, not this flow's design)
 
 On some local Docker Desktop / Rancher Desktop setups (macOS, bind-mounted
@@ -110,7 +169,29 @@ corrupt `.bender/git/checkouts/` (a `hardlink different from source` /
 virtiofs bind mount handles git's local-clone hardlink optimization. This
 is not specific to the Verilator lane — it affects any Make target that
 triggers a fresh Bender checkout from inside the container on such a setup,
-and is not expected on a native Linux CI runner. If you hit it: run
-`bender checkout` (and, if building software, the `sw/deps/printf`
-submodule init) **on the host** first, then run the container step without
-any other host- or container-side `bender` call happening concurrently.
+and is not expected on a native Linux CI runner. If you hit it, do the
+following:
+
+1. Run `bender checkout` **on the host** first. If you are building software,
+   also run the `sw/deps/printf` submodule init there. Cheshire's recursive
+   checkout pulls an unused `buildroot` submodule from
+   `git://git.buildroot.net`, which often refuses the connection. Redirect it
+   as [AGENTS.md](../../AGENTS.md) ("Buildroot clone") describes, either
+   globally or for the one command:
+
+   ```bash
+   GIT_CONFIG_COUNT=1 \
+   GIT_CONFIG_KEY_0=url.https://gitlab.com/buildroot.org/buildroot.git.insteadOf \
+   GIT_CONFIG_VALUE_0=git://git.buildroot.net/buildroot \
+   bender checkout
+   ```
+
+2. Run the container step through `./use-docker.sh`, with no other host- or
+   container-side `bender` call running at the same time.
+
+This works only because `use-docker.sh` mounts the repository at **its own
+host path** (`docker-compose.yml`). Bender names checkout directories after
+the absolute repository path. Under a different mount point, such as a
+plain `docker run -v $PWD:/app`, the container treats the host's checkouts
+as stale, removes them and re-clones, which brings back the error. If you
+call `docker run` yourself, use `-v "$PWD:$PWD" -w "$PWD"`.
