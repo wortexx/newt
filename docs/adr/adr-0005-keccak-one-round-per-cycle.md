@@ -16,7 +16,7 @@ Task 5.1 of
 [`sha3-cvxif-coprocessor`](../../openspec/changes/archive/2026-10-05-sha3-cvxif-coprocessor/)
 chose that value with a task-level rule, not an ADR. The work is tracked in
 OpenSpec change
-[`keccak-one-round-per-cycle`](../../openspec/changes/keccak-one-round-per-cycle/).
+[`keccak-one-round-per-cycle`](../../openspec/changes/archive/2026-12-23-keccak-one-round-per-cycle/).
 
 ## Context
 
@@ -152,5 +152,5 @@ re-measures every SoC figure.
 - **REF-003**: [`docs/infra-plan.md`](../infra-plan.md): Phase 19 Stage C (run
   `48740858196`) and the "choose R from placed timing" follow-up.
 - **REF-004**:
-  [`openspec/changes/keccak-one-round-per-cycle/`](../../openspec/changes/keccak-one-round-per-cycle/)
+  [`openspec/changes/archive/2026-12-23-keccak-one-round-per-cycle/`](../../openspec/changes/archive/2026-12-23-keccak-one-round-per-cycle/)
   (design D1–D7).
