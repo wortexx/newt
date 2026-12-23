@@ -22,11 +22,12 @@ Tags:
   *Done.*
 - [x] 2.2 **[edit]** In `hw/iguana_pkg.sv`, set `AxiExtNumSlv`/`AxiExtNumRules` to 0, and remove the `AxiOutKeccak*` constants and the MMIO wording in the `KeccakRoundsPerCycle` comment. In `hw/iguana_soc.sv`, remove `i_keccak_mmio`, and keep or tie off the `axi_ext_slv_*` arrays as design D2 says.
   *Done.* The pre-MMIO wiring is restored: Cheshire's port is left open (`( )`, `'0`), and the package sets no `AxiExt*` field, so Cheshire's default of 0 applies. No zero-width arrays. No pickle patch or sed rule referred to the region.
-- [ ] 2.3 **[eda]** Verify:
+- [x] 2.3 **[eda]** Verify:
   - `make ig-coproc-unit` passes for `keccak_cvxif` at every R;
   - the lint job's command passes locally;
   - `make ig-sim-verilator` runs `helloworld` and `sha3_smoke` to PASS;
   - `git grep -n "keccak_mmio\|AxiOutKeccak" -- hw Bender.yml` prints nothing.
+  *Done 2026-12-23.* In `newt-eda`: `ig-coproc-unit` passes (6 testbenches). The Verilator SoC model builds, `helloworld` passes (216,760 cycles) and `sha3_smoke` passes (616,192 cycles). PR #137's fast lane is green, `lint` included. The `git grep` is empty. Locally the model needed the original FMA and bootrom files, because the Rancher share does not follow `.bender` symlinks that carry `com.apple.provenance`.
 - [x] 2.4 **[edit]** Rewrite `hw/coproc/README.md` for one block: remove the MMIO sections and the comparison wording, and keep the R = 1 timing paragraph. Verify with `git grep -n -i "mmio\|comparison arm" -- hw/coproc/README.md`, which should print nothing.
 
   *Done.* The only remaining hit is the intended history pointer to ADR-0006 and the tag.
@@ -41,8 +42,9 @@ Tags:
 
 - [x] 4.1 **[edit]** Remove the `*/i_keccak_mmio` selector from `project-synth.mk`, the MMIO block from `block-synth.mk` (targets, `POWER_ARGS_*`) and from `block_metrics.py`, the `i_keccak_mmio` route patch, and the `newt.toml` outline. Verify that `git grep -n "i_keccak_mmio\|keccak_mmio" -- target` prints nothing.
   *Done.* `block-synth.mk` also drops the stale `-I$(COPROC_AXI_DIR)/include`. The `keccak_cvxif` `POWER_ARGS_*` are still the R = 6 pacing, unchanged here (dropped in `keccak-one-round-per-cycle`).
-- [ ] 4.2 **[edit]** Remove the MMIO entries from `ci.yml`'s `sim-unit`, `synth-coproc` and lint file lists, and the stale comment about `keccak_mmio_tb_pkg.sv`. Verify with `actionlint .github/workflows/ci.yml`, and with the PR's fast lane: `lint`, `sw`, `sim-unit`, `synth-coproc` and `sim-soc` all green.
+- [x] 4.2 **[edit]** Remove the MMIO entries from `ci.yml`'s `sim-unit`, `synth-coproc` and lint file lists, and the stale comment about `keccak_mmio_tb_pkg.sv`. Verify with `actionlint .github/workflows/ci.yml`, and with the PR's fast lane: `lint`, `sw`, `sim-unit`, `synth-coproc` and `sim-soc` all green.
 
+  *Done.* `actionlint` reports nothing new against `main`, and PR #137's `lint`, `sw`, `sim-unit`, `synth-coproc` and `sim-soc` all pass.
 ## 5. Post-route timing in `final` (design D4)
 
 - [x] 5.1 **[edit]** Add the `slow` corner to `init_tech.tcl`. It loads the stdcell and SRAM `slow_1p08V_125C` libraries, and `sg13g2_io`'s `typ` library with a logged substitution, keeping `tt` as the first corner.
