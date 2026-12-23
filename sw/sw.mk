@@ -33,7 +33,8 @@ $(NEWT_SW_DIR)/%.o: CHS_SW_INCLUDES += -I$(NEWT_SW_DIR)/include -I$(NEWT_SW_DIR)
 $(NEWT_SW_TESTS): $(NEWT_SW_LIB)
 $(NEWT_SW_TESTS): CHS_SW_LIBS := $(NEWT_SW_LIB) $(CHS_SW_LIBS)
 
-# Build provenance for the evaluation (scripts/sha3_eval.py): Cheshire's link
+# Build provenance for the benchmarks (the thesis parsed it with scripts/sha3_eval.py,
+# kept at tag thesis-final): Cheshire's link
 # scripts drop .comment, so the ELFs cannot name their compiler themselves.
 NEWT_SW_BUILD_INFO := $(NEWT_SW_DIR)/tests/BUILD_INFO
 $(NEWT_SW_BUILD_INFO): $(NEWT_SW_TESTS)

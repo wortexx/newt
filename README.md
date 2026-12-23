@@ -1,13 +1,14 @@
 # Newt
 
-Newt is a master's thesis project that adds SHA-3 (Keccak) cryptography instructions to a Linux-capable RISC-V SoC. It carries them through a fully open-source flow (Yosys + OpenROAD) on IHP's [130nm BiCMOS Open Source PDK](https://github.com/IHP-GmbH/IHP-Open-PDK), so the power, performance and area figures come from silicon that could actually be fabricated, not from simulation estimates.
+Newt is a Linux-capable RISC-V SoC with SHA-3 (Keccak) cryptography instructions, built to be fabricated on IHP's [130nm BiCMOS Open Source PDK](https://github.com/IHP-GmbH/IHP-Open-PDK) with a fully open-source flow (Yosys + OpenROAD).
 
-The work has two arms:
+The SHA-3 hardware is an **instruction-set extension (ISE)**: five custom instructions (`kclr`, `kxor`, `krd`, `shatr`, `kperm`) run in a Keccak coprocessor attached to the CVA6 core through its CV-X-IF eXtension interface. The core RTL stays unmodified. See [`hw/coproc/README.md`](hw/coproc/README.md).
 
-- **Instruction-set extension (ISE).** Five custom instructions (`kclr`, `kxor`, `krd`, `shatr`, `kperm`) run in a Keccak coprocessor attached to the CVA6 core through its CV-X-IF eXtension interface. The core RTL stays unmodified. See [`hw/coproc/README.md`](hw/coproc/README.md).
-- **Memory-mapped accelerator.** A Keccak block on the SoC's AXI bus, driven by the CPU or by the DMA engine. It serves as the comparison point for measuring where an ISE beats an accelerator, and where it doesn't.
+**Goal: a fabricable chip.** A place-and-route run counts as a tapeout candidate only when timing is met after routing, detailed routing and the antenna check are clean, full signoff DRC passes on the filled GDS, its commit passes the fast lane, and its outputs are retained. [`docs/tapeout.md`](docs/tapeout.md) defines the criteria, gives the command that checks a run, and records the current status and the open gaps ([ADR-0006](docs/adr/adr-0006-fabricable-chip-coprocessor-only.md)). The CI/infrastructure plan is in [`docs/infra-plan.md`](docs/infra-plan.md).
 
-Both arms are verified against the NIST SHA-3 test vectors on the full SoC and compared with pinned software baselines (XKCP, riscv-crypto). They are then measured through synthesis and place-and-route. The results are in [`docs/results/sha3-evaluation.md`](docs/results/sha3-evaluation.md), the thesis plan in [`docs/custom-isa-extension.md`](docs/custom-isa-extension.md), and the CI/infrastructure plan in [`docs/infra-plan.md`](docs/infra-plan.md).
+### Thesis record
+
+Newt started as a master's thesis that measured the ISE through synthesis and place-and-route, against pinned software baselines (XKCP, riscv-crypto) and a memory-mapped Keccak accelerator built as a comparison arm. The thesis is complete. The accelerator has been removed from the SoC, and the thesis plan ([`docs/custom-isa-extension.md`](docs/custom-isa-extension.md)) and results ([`docs/results/sha3-evaluation.md`](docs/results/sha3-evaluation.md)) are frozen as a dated record. Tag [`thesis-final`](https://github.com/wortexx/newt/tree/thesis-final) holds the design, the generators and the reports as they stood.
 
 ## A fork of Basilisk
 
@@ -74,7 +75,7 @@ not committed to git).
 
 ## Quick Start
 
-Project-specific documentation lives in [`docs/`](docs/): the thesis plan, the CI/infrastructure plan, the P&R pipeline, the architecture decision records and the results. For the underlying SoC, the [Cheshire Documentation](https://pulp-platform.github.io/cheshire/) gives a good overview.
+Project-specific documentation lives in [`docs/`](docs/): the tapeout-readiness record, the CI/infrastructure plan, the P&R pipeline, the architecture decision records, and the frozen thesis plan and results. For the underlying SoC, the [Cheshire Documentation](https://pulp-platform.github.io/cheshire/) gives a good overview.
 
 ```bash
 # download RTL, generate register-files, configure units

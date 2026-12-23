@@ -4,9 +4,8 @@
 //
 // SHA-3 cycle and instruction benchmark (spec sha3-evaluation, "Cycle and
 // instruction counts from RTL simulation"). For every variant and every
-// implementation (both ISE back-ends and the three software baselines; for
-// SHA3-256 also the MMIO accelerator, CPU- and DMA-fed, for the crossover of
-// task 7.1) it hashes messages of 0, 1, 2 and 4 full rate blocks (1, 2, 3 and 5
+// implementation (both ISE back-ends and the three software baselines) it
+// hashes messages of 0, 1, 2 and 4 full rate blocks (1, 2, 3 and 5
 // permutations including the padding block) and reads mcycle/minstret
 // around the hash call, minus the measured cost of the counter reads.
 //
@@ -19,7 +18,7 @@
 // opt64 digest of the same message, computed untimed. A mismatch prints a
 // MISMATCH line and fails the test, so a broken back-end cannot report timings.
 //
-// Output (parsed by scripts/sha3_eval.py), one line per variant x impl to
+// Output (parsed by scripts/sha3_eval.py at tag thesis-final), one line per variant x impl to
 // keep UART time down (each character costs ~87 us of simulated time):
 //   CALIB,<cycles>,<instret>
 //   RESULT,<variant>,<impl>,<rate>,<bytes>:<cycles>:<instret>,...
@@ -73,9 +72,7 @@ int main(void) {
         unsigned digest = sha3_digest_bytes((sha3_variant_t)v);
         for (unsigned l = 0; l < NUM_LENGTHS; l++)
             sha3_hash((sha3_variant_t)v, SHA3_IMPL_SW_XKCP_OPT64, msg, kBlocks[l] * rate, want[l]);
-        // The MMIO accelerator (task 7.1) is measured for SHA3-256 only.
-        const unsigned last_impl = (v == SHA3_256) ? SHA3_NUM_IMPLS : SHA3_FIRST_MMIO;
-        for (unsigned impl = 0; impl < last_impl; impl++) {
+        for (unsigned impl = 0; impl < SHA3_NUM_IMPLS; impl++) {
             counts_t res[NUM_LENGTHS];
             // Warm-up with the longest message: every measurement then runs with
             // warm instruction and data caches (a shorter warm-up leaves the later

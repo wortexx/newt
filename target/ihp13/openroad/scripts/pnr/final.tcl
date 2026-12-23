@@ -9,9 +9,17 @@
 # flow's overall exit status. Writes out/${proj_name}.final.def, the
 # artifact the ci-pnr-lane specs (ci-pipeline: "P&R lane publishes routing
 # outputs") require the workflow to upload.
+#
+# After the DEF, it writes the post-route timing report (final_timing.tcl):
+# setup at the slow corner, hold at the fast corner, from extracted
+# parasitics. That needs the slow corner, so this stage loads the tech with
+# pnr_signoff_corners = 1. The report is best-effort within the stage: a
+# failure there is a `final-timing not-computed` status row, never a lost DEF.
 
+set pnr_signoff_corners 1
 source [file join [file dirname [info script]] common.tcl]
 source [file join [file dirname [info script]] route_patch.tcl]
+source [file join [file dirname [info script]] final_timing.tcl]
 
 set err [catch {
     pnr_load ${proj_name}.drt
@@ -43,6 +51,23 @@ set err [catch {
     file mkdir out
     write_def out/${proj_name}.final.def
 } errMsg]
+
+if { !$err } {
+    # pnr_load reads only basilisk.sdc; clocks are propagated from CTS on,
+    # as cts.tcl does, so the report sees the built clock tree.
+    if { [catch { source src/basilisk_postcts.sdc } sdcErr] } {
+        set timing "not-computed postcts-sdc-failed:[regsub -all {\s+} $sdcErr { }]"
+    } else {
+        set timing [pnr_final_timing]
+    }
+    if { [string match "not-computed*" $timing] } {
+        pnr_status final-timing not-computed [string range $timing 13 end]
+        utl::report "WARNING: post-route timing not computed: $timing"
+    } else {
+        pnr_status final-timing ok $timing
+        utl::report "Post-route timing: $timing"
+    }
+}
 
 if { $err } {
     pnr_status final failed $errMsg
