@@ -16,7 +16,7 @@ Task 5.1 of
 [`sha3-cvxif-coprocessor`](../../openspec/changes/archive/2026-10-05-sha3-cvxif-coprocessor/)
 chose that value with a task-level rule, not an ADR. The work is tracked in
 OpenSpec change
-[`keccak-one-round-per-cycle`](../../openspec/changes/keccak-one-round-per-cycle/).
+[`keccak-one-round-per-cycle`](../../openspec/changes/archive/2026-12-23-keccak-one-round-per-cycle/).
 
 ## Context
 
@@ -123,10 +123,25 @@ integration path, not a datapath difference.
 
 ## Measured Outcome
 
-To be filled from the R = 6 against R = 1 SoC P&R comparison
-(`keccak-one-round-per-cycle` task 6.3): WNS/TNS at `grt` and where the worst
-path lies for each, `grt` overflow and wirelength, and both arms' instance
-areas in SoC synthesis.
+Measured 2026-12-23. The R = 6 side is the earlier run chain
+(`47901066235` → `48214832336` → `48740858196`), not a fresh run on the same
+commit, so the comparison is indicative, not like-for-like. The planned R = 6
+rerun was dropped, because the next change removes the MMIO arm and
+re-measures every SoC figure.
+
+| | R = 1 (`51096248599`) | R = 6 (chain) |
+|---|---:|---:|
+| `grt` WNS | −10.59 ns | −11.67 ns |
+| `grt` worst path | CVA6 D-cache write buffer → perf counter | Keccak CV-X-IF round XOR chain |
+| `grt` overflow edges | 4,102 | 8,068 |
+| `grt` wirelength | 147.4 m | 151.4 m |
+| `i_keccak_cvxif` / `i_keccak_mmio` in SoC synthesis | 272,456 / 278,908 µm² | — |
+
+- The 1.08 ns WNS gain is within the 1–4 ns placement noise (NEG-003).
+- The attributable effect is POS-002: the worst path left the SHA-3 blocks,
+  and CVA6 sets the SoC's timing again.
+- The routed R = 1 design reached 0 `drt` violations, but its `final` stage
+  did not run (the VM disk filled while saving the `drt` checkpoint).
 
 ## References
 
@@ -137,5 +152,5 @@ areas in SoC synthesis.
 - **REF-003**: [`docs/infra-plan.md`](../infra-plan.md): Phase 19 Stage C (run
   `48740858196`) and the "choose R from placed timing" follow-up.
 - **REF-004**:
-  [`openspec/changes/keccak-one-round-per-cycle/`](../../openspec/changes/keccak-one-round-per-cycle/)
+  [`openspec/changes/archive/2026-12-23-keccak-one-round-per-cycle/`](../../openspec/changes/archive/2026-12-23-keccak-one-round-per-cycle/)
   (design D1–D7).
