@@ -83,6 +83,8 @@ Tags:
   - `tapeout_check.py` on the run reports every criterion.
 
   Record the figures in `docs/tapeout.md`.
+- [x] 7.3 **[edit]** Limit `pnr.yml`'s tag trigger to `tapeout-*`, so that a tag such as `thesis-final` no longer starts a P&R run of its commit. Update `ci-pipeline` "P&R lane runs weekly, on demand, and on tags" to match. Verify with `actionlint` and `openspec validate --strict`.
+  *Done 2026-12-23 (user decision).* Added after pushing `thesis-final` started run `51325703961`. `actionlint` reports nothing new. A `tapeout-<n>` release push still runs P&R on the candidate's commit, which reruns it from the tag (`docs/tapeout.md`).
 
 ## 8. Project-level documentation
 

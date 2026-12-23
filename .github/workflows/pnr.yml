@@ -108,8 +108,11 @@ on:
         description: 'Percentage (0-100] of worst-slack nets that global routing routes resistance-aware, i.e. -resistance_aware -res_aware_nets_percentage <n> (empty = off; OpenROAD''s own default with the flag is 15)'
         required: false
         default: ''
+  # Only tapeout-candidate releases (docs/tapeout.md): any other tag, such as
+  # thesis-final, would start a multi-hour run of an old commit (run
+  # 51325703961; change refocus-on-fabricable-chip).
   push:
-    tags: ['**']
+    tags: ['tapeout-*']
 
 # One group for the whole workflow (not per-ref, unlike synth.yml): a
 # superseded run of a multi-day P&R job would throw away real paid Azure
