@@ -576,6 +576,9 @@ jobs:
           echo "Restored checkpoints from run ${RESUME_RUN} - these stages will be SKIPPED by the driver:"
           for z in target/ihp13/openroad/save/*.zip; do echo "  $(basename "$z")"; done
 
+      - name: Log free disk space before the flow
+        run: df -h "$GITHUB_WORKSPACE" /pnr-restore 2>/dev/null || df -h "$GITHUB_WORKSPACE"
+
       - name: Place and route (make -C target/ihp13/openroad run-pnr)
         # PNR_TIMEOUT_GRT: run_pnr.sh's own 14400s (4h) default is nowhere
         # near enough for this design's grt stage (task 2.4 real bring-up,
@@ -1091,7 +1094,7 @@ jobs:
   # releases the disk once the upload lands.
   # ---------------------------------------------------------------------
   upload-checkpoints:
-    needs: pnr
+    needs: [restore-checkpoints, pnr]
     if: always()
     runs-on: [self-hosted, self-hosted-synth]
     environment: azure
@@ -1161,6 +1164,31 @@ jobs:
           # run's export step prunes it as root.
           rm -rf "$SRC_DIR" \
             || echo "::warning::could not remove ${SRC_DIR} - the next run's export step will prune it"
+
+      # The restored copy of a previous run's checkpoints (restore-checkpoints)
+      # is only an input of this run: Blob storage keeps the durable copy. Left
+      # behind, ~40 such copies (50 GB) filled the root disk during run
+      # 51096248599's drt checkpoint zip (ci-pipeline "P&R lane removes the
+      # checkpoints it restored", change refocus-on-fabricable-chip D6).
+      - name: Remove restored checkpoints
+        if: always()
+        env:
+          RESUME_RUN: ${{ needs.restore-checkpoints.outputs.resume_run }}
+        run: |
+          set -uo pipefail
+          if [ -n "$RESUME_RUN" ] && [[ "$RESUME_RUN" =~ ^[0-9]+$ ]]; then
+            dest="${PNR_RESTORE_HOST_DIR}/${RESUME_RUN}"
+            if [ -d "$dest" ]; then
+              echo "Removing restored checkpoints of run ${RESUME_RUN}: $(du -sh "$dest" | cut -f1) in ${dest}"
+              rm -rf -- "$dest" || echo "::warning::could not remove ${dest}"
+            else
+              echo "No restored copy of run ${RESUME_RUN} at ${dest}"
+            fi
+          else
+            echo "This run resumed from no previous run: nothing restored to remove."
+          fi
+          echo "Free space after cleanup:"
+          df -h "${PNR_RESTORE_HOST_DIR%/*}" / | sed 's/^/  /'
 
   # ---------------------------------------------------------------------
   # Guarded deallocate (design D6): only powers off the VM if nothing else

@@ -90,7 +90,6 @@ formats = ["svg", "png", "pdf", "jpg"]
 [render.outlines.modules]
 i_core_cva6 = { label = "CVA6", color = "#fb120d" }
 i_keccak_cvxif = { label = "Keccak CV-X-IF", color = "#ff8c00" }
-i_keccak_mmio = { label = "Keccak MMIO", color = "#f3d408" }
 i_llc = { label = "LLC", color = "#39729f" }
 i_idma = { label = "iDMA", color = "#80499c" }
 i_serial_link = { label = "Serial link", color = "#43fdaa" }

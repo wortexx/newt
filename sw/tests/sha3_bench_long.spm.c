@@ -2,16 +2,13 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Uncached-message SHA3-256 benchmark for the ISE-vs-MMIO comparison (spec
-// sha3-evaluation, "Measured ISE-versus-MMIO crossover"; task 7.2), for the
-// two ISE back-ends and both MMIO modes, at 0..224 full rate blocks (1..225
+// Uncached-message SHA3-256 benchmark for the two ISE back-ends, at 0..224 full rate blocks (1..225
 // permutations including the padding block).
 //
 // sha3_bench measures with the message in CVA6's D-cache: its messages are at
 // most 544 bytes and are warmed up. A long message cannot stay there: the
 // D-cache is 16 KiB (cv64a6_imafdcsclic_sv39), so the ISE back-ends, whose
-// lanes are CPU loads, stream it from the SPM, while the iDMA reads the SPM
-// directly in either case. This benchmark measures every length in that
+// lanes are CPU loads, stream it from the SPM. This benchmark measures every length in that
 // regime: before each timed call the D-cache is filled with other data (28 KiB
 // of the program image, read as data, twice), so the message is not cached.
 // The two regimes are reported separately, not fitted together.
@@ -19,17 +16,18 @@
 // The longest length is what the lane can hold: the program runs from the
 // 64 KiB SPM (LLC as scratchpad), the boot ROM puts the stack at its top, and
 // the message must fit between the program and the stack. Moving it to DRAM
-// would change the memory system being compared. The program checks the gap
+// would change the memory system being measured. The program checks the gap
 // at run time and fails if the stack reserve does not fit.
 //
 // Otherwise the method of sha3_bench: mcycle/minstret around the call minus
 // the measured counter-read overhead, one untimed warm-up per implementation
-// on the longest message (instruction cache, accelerator, iDMA), interrupts
+// on the longest message (instruction cache), interrupts
 // disabled. Every timed digest is compared
 // with the untimed XKCP opt64 digest of the same message (MISMATCH line and a
 // failing exit code on any difference).
 //
-// Output (parsed by scripts/sha3_eval.py, merged with sha3_bench's points):
+// Output (parsed by scripts/sha3_eval.py at tag thesis-final, merged with
+// sha3_bench's points):
 //   REGIME,uncached
 //   CALIB,<cycles>,<instret>
 //   RESULT,256,<impl>,136,<bytes>:<cycles>:<instret>,...
@@ -48,8 +46,7 @@
 static const unsigned kBlocks[] = {0, 1, 2, 4, 8, 32, 96, MAX_BLOCKS};
 #define NUM_LENGTHS (sizeof(kBlocks) / sizeof(kBlocks[0]))
 
-static const sha3_impl_t kImpls[] = {SHA3_IMPL_ISE_KPERM, SHA3_IMPL_ISE_SHATR,
-                                     SHA3_IMPL_MMIO_CPU, SHA3_IMPL_MMIO_DMA};
+static const sha3_impl_t kImpls[] = {SHA3_IMPL_ISE_KPERM, SHA3_IMPL_ISE_SHATR};
 #define NUM_IMPLS (sizeof(kImpls) / sizeof(kImpls[0]))
 
 // In .bulk (after .bss, not zeroed by crt0): filled below.

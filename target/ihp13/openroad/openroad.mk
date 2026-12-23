@@ -93,10 +93,28 @@ or-run-snapshot:
 # completed; see run_pnr.sh's own header for every env var it reads
 # (PNR_GATE, PNR_SKIP_GRT_REPAIR, PNR_DRT_END_ITER, PNR_STAGE_TIMEOUT,
 # PNR_TIMEOUT_<STAGE>, PNR_DRY_RUN).
+# OpenRCX rules for the final stage's post-route timing report, fetched from
+# OpenROAD-flow-scripts at a pinned commit and checked by SHA-256 rather than
+# committed (scripts/fetch_rcx_rules.sh; change refocus-on-fabricable-chip D4).
+# The file has LayerCount 7 (Metal1-5, TopMetal1-2). A new pin must keep that,
+# and its first final report should be compared with the run's grt WNS
+# (docs/tapeout.md).
+RCX_RULES_REV    ?= 7747f88f70daaeb63f43ce36e71829707b7e3fa7
+RCX_RULES_SHA256 ?= ffda02d57a6ecb39b02268be9511d89ef072911f17bd2dcd095f3f3cbeb5a905
+RCX_RULES_URL    ?= https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD-flow-scripts/$(RCX_RULES_REV)/flow/platforms/ihp-sg13g2/IHP_rcx_patterns.rules
+RCX_RULES        := $(OPENROAD_DIR)/rcx/IHP_rcx_patterns.rules
+
+rcx-rules:
+	$(OPENROAD_DIR)/scripts/fetch_rcx_rules.sh "$(RCX_RULES)" "$(RCX_RULES_URL)" "$(RCX_RULES_SHA256)"
+
+# A failed fetch does not stop the flow: final then records `final-timing
+# not-computed rules-missing` and still writes the DEF.
 run-pnr:
 	mkdir -p $(SAVE)
 	mkdir -p $(REPORTS)
 	$(call pdk-patches,)
+	$(OPENROAD_DIR)/scripts/fetch_rcx_rules.sh "$(RCX_RULES)" "$(RCX_RULES_URL)" "$(RCX_RULES_SHA256)" \
+		|| echo "WARNING: RCX rules not fetched; post-route timing will be reported as not computed"
 	cd $(OPENROAD_DIR) && \
 	NETLIST="$(NETLIST)" \
 	TOP_DESIGN="$(TOP_DESIGN)" \
@@ -132,4 +150,4 @@ soc-power-probe:
 		scripts/soc_power_probe.tcl
 	python3 $(IG_ROOT)/scripts/soc_power_agg.py $(SOC_POWER_OUT)/inst.txt
 
-PHONY: run-openroad backend-all or-run-snapshot run-pnr soc-power-probe
+PHONY: run-openroad backend-all or-run-snapshot run-pnr soc-power-probe rcx-rules

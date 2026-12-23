@@ -400,7 +400,7 @@ set_thread_count $threads
 # -----------------------------------------------------------------------
 proc pnr_init_tech {} {
     global openroad_dir pdk_dir dont_use_cells ctsBuf ctsBufRoot iocorner iofill
-    global iosite iocornersite bondPadCell
+    global iosite iocornersite bondPadCell pnr_signoff_corners
     source ${openroad_dir}/scripts/init_tech.tcl
 }
 

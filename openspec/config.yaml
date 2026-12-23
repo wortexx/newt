@@ -1,14 +1,16 @@
 schema: spec-driven
 
 context: |
-  Project "newt": a master-thesis fork of Basilisk (pulp-platform/cheshire-ihp130-o),
+  Project "newt": a fork of Basilisk (pulp-platform/cheshire-ihp130-o),
   a Linux-capable RV64 SoC (CVA6 host core via Cheshire) targeting IHP's SG13G2
   130nm open-source PDK with a fully open EDA flow.
-  Thesis goal: add SHA crypto instructions to CVA6 and carry them end-to-end through
-  the real flow for silicon-realistic PPA numbers. Decided 2026-10-01: SHA-3 (Keccak)
-  instructions in a CV-X-IF coprocessor, plus an MMIO Keccak accelerator as the
-  comparison arm (change sha3-cvxif-coprocessor); Zknh rejected. See docs/custom-isa-extension.md
-  (thesis plan) and docs/infra-plan.md (CI/infra plan, living document).
+  Goal (since 2026-12-23, ADR-0006): a fabricable chip - the SoC with the SHA-3
+  (Keccak) CV-X-IF coprocessor only, meeting the tapeout-readiness spec (timing
+  after final, clean routing and antenna, full signoff DRC, passing fast lane,
+  retained outputs); docs/tapeout.md records the status. The master thesis that
+  built the coprocessor is complete: its MMIO comparison arm was removed, and its
+  plan (docs/custom-isa-extension.md) and docs/results/ are frozen at tag
+  thesis-final. docs/infra-plan.md is the CI/infra plan (living document).
 
   Copyright 2026 Kyiv School of Economics.
 

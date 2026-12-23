@@ -18,6 +18,10 @@ chose that value with a task-level rule, not an ADR. The work is tracked in
 OpenSpec change
 [`keccak-one-round-per-cycle`](../../openspec/changes/archive/2026-12-23-keccak-one-round-per-cycle/).
 
+Since 2026-12-23 ([ADR-0006](adr-0006-fabricable-chip-coprocessor-only.md)),
+only the coprocessor uses R = 1, because the MMIO accelerator was removed.
+The decision for the coprocessor stands.
+
 ## Context
 
 `iguana_pkg::KeccakRoundsPerCycle` sets how many Keccak-f rounds `kperm`

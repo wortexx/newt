@@ -6,7 +6,7 @@ rather than duplicating them — when in doubt, follow the linked source.
 
 ## Project overview
 
-**newt** is a master-thesis fork of [Basilisk](https://github.com/pulp-platform/cheshire-ihp130-o)
+**newt** is a fork of [Basilisk](https://github.com/pulp-platform/cheshire-ihp130-o)
 (`pulp-platform/cheshire-ihp130-o`), an end-to-end open-source Linux-capable
 RV64 SoC built on the [Cheshire](https://github.com/pulp-platform/cheshire)
 toolkit with a CVA6 host core, targeting IHP's SG13G2 130nm open-source PDK
@@ -15,16 +15,25 @@ developed under the name *Iguana*, so the top-level design is `iguana_chip`
 and most scripts/Makefiles use `ig-`/`iguana` prefixes, while the project name
 in docs and most other places is `basilisk`.
 
-The thesis goal is to add SHA cryptography instructions to CVA6 and carry
-them end-to-end through the real synthesis/P&R flow to get silicon-realistic
-PPA (power/performance/area) numbers on real, fabricable IHP silicon. Decided
-2026-10-01: SHA-3 (Keccak) instructions in a CV-X-IF coprocessor, with a
-memory-mapped Keccak accelerator as the comparison arm. `Zknh` was rejected.
-The work was tracked in
-[`openspec/changes/archive/2026-10-05-sha3-cvxif-coprocessor/`](openspec/changes/archive/2026-10-05-sha3-cvxif-coprocessor/). See [`docs/custom-isa-extension.md`](docs/custom-isa-extension.md)
-for the full thesis plan and [`docs/infra-plan.md`](docs/infra-plan.md) for
-the CI/infrastructure plan (a living document — check it for current phase
-status before assuming something described there is finished).
+The project goal is a **fabricable chip**: the SoC with a CV-X-IF Keccak
+(SHA-3) coprocessor, signed off on real IHP silicon. A P&R run is a tapeout
+candidate only when it meets the `tapeout-readiness` criteria: timing after
+`final`, clean routing and antenna, full signoff DRC, a passing fast lane, and
+retained outputs. [`docs/tapeout.md`](docs/tapeout.md) records the status and
+the open gaps, and `scripts/tapeout_check.py` checks a run
+([ADR-0006](docs/adr/adr-0006-fabricable-chip-coprocessor-only.md)).
+
+newt started as a master thesis, which is complete. It measured the SHA-3
+instruction extension against software baselines and a memory-mapped Keccak
+accelerator built as a comparison arm
+([`openspec/changes/archive/2026-10-05-sha3-cvxif-coprocessor/`](openspec/changes/archive/2026-10-05-sha3-cvxif-coprocessor/)).
+The accelerator has been removed from the SoC. The thesis plan
+([`docs/custom-isa-extension.md`](docs/custom-isa-extension.md)) and
+`docs/results/` are frozen. Tag `thesis-final` holds them with the generators,
+so do not regenerate or "update" those reports from `main`. See
+[`docs/infra-plan.md`](docs/infra-plan.md) for the CI/infrastructure plan (a
+living document — check it for current phase status before assuming
+something described there is finished).
 
 Upstream (`pulp-platform/cheshire-ihp130-o`) has been dormant since 2024-10;
 this fork owns all tooling decisions going forward rather than expecting
@@ -159,7 +168,7 @@ drifts from it.
 | `target/sim/`, `target/verilator/`, `target/xcelium/` | Questa, Verilator and Xcelium (restricted-VM bundle) simulation setups |
 | `docker/` | Multi-stage `newt-eda` tooling image (pickle, yosys, openroad, riscv64) |
 | `scripts/` | Standalone Python utilities (bootrom split, bisect/verify helpers) |
-| `docs/` | Living planning docs: thesis plan, CI/infra plan, P&R pipeline reference |
+| `docs/` | Tapeout-readiness record, CI/infra plan, P&R pipeline reference, ADRs; the thesis plan and `docs/results/` are frozen |
 | `infra/azure/` | Bicep IaC for the self-hosted CI VM, identity, storage, budget (see its own README) |
 | `openspec/` | OpenSpec change proposals/specs — planning artifacts for both infra and RTL work |
 | `.github/workflows/` | CI lane definitions (see below) |

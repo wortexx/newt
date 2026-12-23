@@ -215,7 +215,7 @@ declare -A STAGE_RETRIES=(
 )
 declare -A STAGE_TIMEOUT_DEFAULT=(
     [floorplan]=3600 [pre_place]=1800 [gpl]=14400 [dpl]=14400 [cts]=28800
-    [grt]=14400 [grt_repair]=21600 [ant]=14400 [drt]=57600 [final]=3600
+    [grt]=14400 [grt_repair]=21600 [ant]=14400 [drt]=57600 [final]=14400
 )
 
 STOP_AFTER="${PNR_STOP_AFTER:-}"

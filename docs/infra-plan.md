@@ -23,7 +23,9 @@ instructions for a cryptographic (SHA) coprocessor on CVA6 / Cheshire, targeting
 | Basilisk WNS ≈ −2.5 ns vs 6 ns target | Design does not close timing in the open flow (known / accepted). **Caveat for any PPA number quoted from the CI lane**: with `grt_repair` skipped (Phase 5), measured WNS at `grt` is **−14.76**, not −2.5 — post-route repair is exactly what closes that gap. Restore a bounded `grt_repair`, or requote the baseline, before using lane output as thesis PPA data. **Resolved 2026-10-07 (`bounded-grt-repair-measurement`):** since the 10-03 placement fix, WNS at `grt` is −8.36 ns (reference) and −8.23 ns (both SHA-3 arms). A bounded `grt_repair`, resumed from the reference's `grt` checkpoint (run `37512872714`), timed out at 16 h in its incremental re-route (Phase 11). So the thesis quotes `grt` figures, labelled "before post-route repair", on both sides of the comparison. **Requoted 2026-10-16 from legal placements** (`requote-sha3-pnr-legal-placement`): −8.39 ns (reference, run `38772313345`) against −8.96 ns (both arms, run `38395368038`), on the enlarged die. With both arms, the critical path is now inside `keccak_cvxif`'s R = 6 round logic. **Requoted 2026-10-26 on the routable defaults** (`adopt-drc-clean-defaults-and-requote`, die scale 1.25): −10.24 ns (reference, run `40177828976`) against −12.05 ns (both arms, run `40081935481`), both detailed-routed (8 and 70 router violations). The worst path is in CVA6 on both sides. |
 | CVA6 CV-X-IF present but disabled: `CVA6ConfigCvxifEn = 0`; Cheshire ties off `cvxif_req_o` / `cvxif_resp_i`, `cheshire_pkg CvxifEn : 0` | The integration seam already exists; needs enabling + un-tying. |
 
-### ISA integration — decided 2026-10-01: SHA-3 via CV-X-IF (+ MMIO comparison arm)
+### ISA integration — decided 2026-10-01: SHA-3 via CV-X-IF (+ MMIO comparison arm, removed 2026-12-23)
+
+**2026-12-23:** the thesis is complete, and the project goal is now a fabricable chip with the coprocessor only. The MMIO comparison arm and its `AxiExtNumSlv` port are removed ([ADR-0006](adr/adr-0006-fabricable-chip-coprocessor-only.md), change `refocus-on-fabricable-chip`; Phase 20). The text below is the original decision.
 
 **Decision:** option 1 with SHA-3/Keccak. The instructions are `shatr` (one Keccak-f round, after arXiv:2508.20653) plus `kclr`/`kxor`/`krd`/`kperm`, on `custom-1` in a CV-X-IF coprocessor, with no CVA6 RTL change. A memory-mapped Keccak accelerator is built as a **comparison arm**, not as a fallback. Its job is the measured ISE-vs-MMIO crossover. `Zknh` was rejected: its speedup (~1.4–2.3×) and its hardware (~2.5k gates, no flip-flops) are too small to give a measurable PPA result on this flow. Change: `openspec/changes/archive/2026-10-05-sha3-cvxif-coprocessor/` (design D1). Decision record: [ADR-0003](adr/adr-0003-sha3-via-cvxif.md).
 
@@ -68,6 +70,8 @@ Phase 19 (chip finishing: GDS, seal, DRC, logo) — A, B done 2026-11-30, E done
                                       (public-io-ring; reference run 48740858196 on main); D in progress
                                       (fill-and-signoff-drc: fill done on the full die, run 49016891947;
                                       full signoff DRC running)
+Phase 20 (tapeout readiness: coprocessor-only SoC, readiness check)  — definition and check in
+                                      place 2026-12-23 (refocus-on-fabricable-chip); no candidate yet
 ```
 
 **Do Phase 2 first among the technical work** — it is the long pole; everything meaningful
@@ -441,6 +445,9 @@ map to `main.bicep` declarations exactly, with no exception left.
 Executed as `openspec/changes/archive/2026-10-05-sha3-cvxif-coprocessor/`; its `tasks.md` is the
 detailed checklist — all 9 task groups (1–9), every item, closed. Both arms (CV-X-IF ISE and the
 MMIO comparison accelerator) are built, tested, measured for PPA, and written up.
+
+*2026-12-23:* the MMIO arm has been removed and the thesis results are frozen at tag
+`thesis-final` (ADR-0006, Phase 20). The items below describe the build as it was.
 
 - [x] Config flip, **not** through `CVA6ConfigCvxifEn=1`: that package constant never reaches the
       core (Phase 15). Instead, Cheshire fork field `Cva6CvxifEn = 1` is set in `hw/iguana_pkg.sv`
@@ -2148,6 +2155,39 @@ run on the finished GDS in their own dispatch-only lane, `signoff.yml`, not in `
       fill runtimes and shape counts, per-part status, runtime and peak memory, counts by rule.
       Every item waived with evidence or tracked in an issue. LVS is not in croc's flow either;
       adding it is its own item.
+
+Stage D's own acceptance stays as written: zero unwaived items is a target here, not a gate.
+Zero becomes required in Phase 20, where a tapeout candidate's full DRC must finish every part
+and leave nothing unwaived.
+
+---
+
+## Phase 20 — Tapeout readiness  *(definition in place 2026-12-23; no candidate yet)*
+
+Change [`refocus-on-fabricable-chip`](../openspec/changes/refocus-on-fabricable-chip/),
+[ADR-0006](adr/adr-0006-fabricable-chip-coprocessor-only.md). The thesis is complete. The goal is a
+chip IHP can fabricate: the SoC with the CV-X-IF Keccak coprocessor, at R = 1, and nothing else
+added. [`docs/tapeout.md`](tapeout.md) holds the criteria, the current status and the gaps, and
+`scripts/tapeout_check.py` checks a run.
+
+- [x] MMIO arm removed from the RTL, software, flow configuration and CI. The external AXI
+      subordinate goes with it. The thesis docs are frozen at tag `thesis-final`.
+- [x] `tapeout-readiness` spec and `scripts/tapeout_check.py`: timing after `final` (setup at slow,
+      hold at fast), routing and antenna clean, full DRC finished and clean, fast lane passing on
+      the commit, outputs retained as a GitHub release.
+- [x] `final` writes a post-route timing report (`basilisk.final.timing.rpt`): propagated clocks,
+      OpenRCX extraction, and a `slow` corner loaded by this stage only.
+- [x] The P&R lane removes restored checkpoints after each run, and logs free disk space. Leftover
+      copies (50 GB) filled the VM during run `51096248599`.
+- [ ] Re-baseline the coprocessor-only SoC: synth lane, then one P&R run through `final`.
+- [ ] Choose the relaxed system clock period (`TCK_SYS`) from post-route timing, with the Hyperbus
+      I/O constraints derived from it.
+- [ ] Close hold on the Hyperbus outputs (−6.49 ns at `grt` on run `51096248599`, ideal clocks).
+- [ ] Decide whether stages after `cts` should also re-apply `basilisk_postcts.sdc`. They report
+      with ideal clocks today.
+- [ ] Document the 8 undocumented exceptions in `basilisk.sdc` (`docs/tapeout.md`, gap 6).
+- [ ] Full DRC (Stage D's signoff lane) on the new SoC's GDS, with every part finishing.
+- [ ] First tapeout candidate: release `tapeout-1`.
 
 ---
 

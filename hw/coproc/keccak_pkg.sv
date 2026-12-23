@@ -2,8 +2,8 @@
 // Solderpad Hardware License, Version 0.51, see LICENSE for details.
 // SPDX-License-Identifier: SHL-0.51
 //
-// Shared definitions for the Keccak-f[1600] datapath used by the CV-X-IF
-// coprocessor (keccak_cvxif) and the memory-mapped accelerator (keccak_mmio).
+// Shared definitions for the Keccak-f[1600] datapath of the CV-X-IF
+// coprocessor (keccak_cvxif).
 //
 // State layout follows FIPS 202: lane i (0..24) holds coordinates
 // x = i mod 5, y = i div 5, and byte k of lane i is state byte 8*i + k

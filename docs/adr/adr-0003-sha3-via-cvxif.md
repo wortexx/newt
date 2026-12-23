@@ -19,6 +19,11 @@ OpenSpec change
 [ADR-0002](adr-0002-bender-pinned-forks-not-patches.md): the one dependency change it
 needs goes into the Cheshire fork.
 
+**Partly superseded on 2026-12-23** by [ADR-0006](adr-0006-fabricable-chip-coprocessor-only.md):
+the thesis is complete and the MMIO comparison arm was removed from the SoC.
+The CV-X-IF coprocessor decision stands. The text below is kept as the
+record of the thesis decision.
+
 An earlier draft numbered ADR-0003 proposed the `Zknh` encodings executed by a
 CV-X-IF coprocessor. It was withdrawn on the same day, before it was
 committed, and this record replaces it. That option appears below as ALT-002.

@@ -1,5 +1,7 @@
 # Thesis Plan: Custom RISC-V ISA Extension Through the Full Open ASIC Flow
 
+> **Frozen thesis record (2026-12-23).** The thesis is complete, and this plan is kept as it was when the work ended. Its figures are historical: they were measured on an SoC that also carried the MMIO comparison arm, with the coprocessor first at R = 6 and finally at R = 1 ([ADR-0005](adr/adr-0005-keccak-one-round-per-cycle.md)). The arm has since been removed ([ADR-0006](adr/adr-0006-fabricable-chip-coprocessor-only.md)), so these numbers do not describe the current chip. Tag [`thesis-final`](https://github.com/wortexx/newt/tree/thesis-final) holds the sources, generators and reports that reproduce them. The project's current goal is in [`docs/tapeout.md`](tapeout.md).
+
 Working title: *A CV-X-IF Crypto Coprocessor for CVA6 in Basilisk: From RTL to Silicon-Realistic PPA on an Open 130nm Flow*
 
 Target repo: [`pulp-platform/cheshire-ihp130-o`](https://github.com/pulp-platform/cheshire-ihp130-o) (Basilisk / Iguana), CVA6 host core, IHP SG13G2 130nm open PDK, Yosys + OpenROAD flow.

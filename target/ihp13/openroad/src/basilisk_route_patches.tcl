@@ -29,13 +29,3 @@ dict set pnr_route_patches \
     {{Metal2 3569700 2810430 3569705 2810430} {}}
     {{Metal2 3569705 2810640 3573120 2810640} {Metal2 3569700 2810640 3573120 2810640}}
 }
-
-# Run 48214832336, minimal DRC TM1.b at (2171.1, 3915.1): the TopVia1 at
-# x 2173500 puts its TopMetal1 cover 1.61 um from a VDD TopVia2 cover
-# (rule: 1.64 um). Moving the via and the TopMetal1 wire start 60 nm east
-# gives 1.67 um; the nearest other Metal5 shape is 0.9 um away.
-dict set pnr_route_patches {i_iguana_soc.i_keccak_mmio/net519552} {
-    {{Metal5 2173440 3914680 2173500 3914680} {Metal5 2173440 3914680 2173560 3914680}}
-    {{TopMetal1 2173500 3914680 2185920 3914680} {TopMetal1 2173560 3914680 2185920 3914680}}
-    {{Metal5 2173500 3914680 TopVia1EWNS} {Metal5 2173560 3914680 TopVia1EWNS}}
-}
