@@ -8,7 +8,8 @@ Tags:
 
 ## 1. Freeze the thesis record (design D1, D8)
 
-- [ ] 1.1 **[edit]** Ask the user to confirm, then create the annotated tag `thesis-final` on `34b8f12` and push it. Verify that `git ls-remote --tags origin thesis-final` returns `34b8f12`.
+- [x] 1.1 **[edit]** Ask the user to confirm, then create the annotated tag `thesis-final` on `34b8f12` and push it. Verify that `git ls-remote --tags origin thesis-final` returns `34b8f12`.
+  *Done 2026-12-23 (user confirmed).* Annotated tag `thesis-final` (`dd8c46a`) on `34b8f12`, pushed. `git ls-remote --tags origin 'thesis-final^{}'` returns `34b8f1281755`.
 - [x] 1.2 **[edit]** Add a dated banner to `docs/custom-isa-extension.md`, `docs/results/sha3-evaluation.md`, `sha3-ppa.md`, `sha3-ise.md` and `sha3-mmio-uncached.md`. The banner says the thesis is complete, that the figures are historical and include the removed MMIO arm, and that tag `thesis-final` reproduces them. Verify with `git grep -L "thesis-final" -- docs/custom-isa-extension.md 'docs/results/*.md'`, which should print nothing.
   *Done 2026-12-23.* The banners also say that the reports were generated at R = 6 and not regenerated at R = 1, so reproducing them from the tag needs `KeccakRoundsPerCycle` set back to 6.
 - [x] 1.3 **[edit]** Delete `scripts/sha3_eval.py` and `scripts/sha3_ppa.py`. Verify that `git grep -n "sha3_eval\|sha3_ppa" -- ':!openspec/changes/archive' ':!docs/results'` hits only the banners, ADRs and this change.
