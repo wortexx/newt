@@ -96,7 +96,9 @@ When the check reports `tapeout candidate: yes`:
 1. Create the release `tapeout-<n>` on the run's commit. Attach the filled GDS
    (`basilisk.filled.gds.gz` from the signoff run), the signoff summary, and
    the run's `pnr-reports` zip. Release assets do not expire, and a filled GDS
-   fits the 2 GB asset limit.
+   fits the 2 GB asset limit. Pushing the `tapeout-<n>` tag starts a P&R run of
+   that commit (`pnr.yml` triggers on `tapeout-*` tags only). That reruns the
+   candidate from its tag, and its outcome should match the candidate run.
 2. Re-run the check with `--release tapeout-<n>`, and confirm that retention is
    met.
 3. Replace "Latest run checked" above with the candidate: its run, commit,

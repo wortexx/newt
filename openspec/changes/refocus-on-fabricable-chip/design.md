@@ -44,7 +44,7 @@
 
 ### D1. Freeze by tag, then delete from `main`
 
-Tag `34b8f12` as `thesis-final` (annotated, pushed). Banners in the frozen docs point to it. `scripts/sha3_eval.py` and `scripts/sha3_ppa.py` are deleted from `main`: running them on the coprocessor-only SoC would quietly rewrite the frozen reports with different numbers, or fail on missing MMIO inputs. The coprocessor's block synthesis and power targets stay, since they still measure a block the chip carries.
+Tag `ee43c26` as `thesis-final` (annotated, pushed; first set on `34b8f12` and moved by user decision, task 1.1). Banners in the frozen docs point to it. `scripts/sha3_eval.py` and `scripts/sha3_ppa.py` are deleted from `main`: running them on the coprocessor-only SoC would quietly rewrite the frozen reports with different numbers, or fail on missing MMIO inputs. The coprocessor's block synthesis and power targets stay, since they still measure a block the chip carries.
 
 *Alternatives:*
 
@@ -110,7 +110,7 @@ ADR-0006 records the goal change and the arm's removal together. The arm was rem
 
 ## Migration Plan
 
-1. Tag `thesis-final` on `34b8f12` before any removal lands.
+1. Tag `thesis-final` on `ee43c26` (the R = 6 design point of every frozen report) before any removal lands.
 2. One PR: removal, the specs, the docs, the readiness check, the corner and the timing report, and the lane cleanup. The fast lane is the merge gate.
 3. After merge: one synth lane run re-baselines the SoC. P&R runs that aim at a candidate are separate changes.
 

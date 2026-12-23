@@ -9,9 +9,9 @@ Tags:
 ## 1. Freeze the thesis record (design D1, D8)
 
 - [x] 1.1 **[edit]** Ask the user to confirm, then create the annotated tag `thesis-final` on `34b8f12` and push it. Verify that `git ls-remote --tags origin thesis-final` returns `34b8f12`.
-  *Done 2026-12-23 (user confirmed).* Annotated tag `thesis-final` (`dd8c46a`) on `34b8f12`, pushed. `git ls-remote --tags origin 'thesis-final^{}'` returns `34b8f1281755`.
+  *Done 2026-12-23 (user confirmed).* First created on `34b8f12`. That push started P&R run `51325703961` (the lane triggers on every tag), which the user cancelled. *Moved the same day (user decision)* to `ee43c26`: both arms at R = 6 with the public IO ring, the design point of reference run `48740858196`; the four frozen reports are byte-identical at both commits. The P&R workflow was disabled for the push and re-enabled after, so no run started. `git ls-remote --tags origin 'thesis-final^{}'` returns `ee43c2653531`.
 - [x] 1.2 **[edit]** Add a dated banner to `docs/custom-isa-extension.md`, `docs/results/sha3-evaluation.md`, `sha3-ppa.md`, `sha3-ise.md` and `sha3-mmio-uncached.md`. The banner says the thesis is complete, that the figures are historical and include the removed MMIO arm, and that tag `thesis-final` reproduces them. Verify with `git grep -L "thesis-final" -- docs/custom-isa-extension.md 'docs/results/*.md'`, which should print nothing.
-  *Done 2026-12-23.* The banners also say that the reports were generated at R = 6 and not regenerated at R = 1, so reproducing them from the tag needs `KeccakRoundsPerCycle` set back to 6.
+  *Done 2026-12-23.* The banners also say that the reports were generated at R = 6 and not regenerated at R = 1. Since the tag moved to `ee43c26` (task 1.1), they say the tag holds the reports and generators at the R = 6 design point they measured.
 - [x] 1.3 **[edit]** Delete `scripts/sha3_eval.py` and `scripts/sha3_ppa.py`. Verify that `git grep -n "sha3_eval\|sha3_ppa" -- ':!openspec/changes/archive' ':!docs/results'` hits only the banners, ADRs and this change.
   *Done.* The `sw/` comments that named the generators now point to the tag. `pass-deliberate-early-stops` still names `sha3_ppa.py` in one already-closed task; that change is left as it is.
 - [x] 1.4 **[edit]** Write `docs/adr/adr-0006-fabricable-chip-coprocessor-only.md` in the ADR-0005 format. It covers the decision, the context (thesis done, run `51096248599`), the alternatives (keep the arm disabled by a parameter, keep it in the SoC) and the consequences (stale SoC figures, a new readiness definition). Add a status line pointing to ADR-0006 in ADR-0003 and ADR-0005. Verify that the links resolve (`grep -o '([^)]*\.md)'` plus `ls`).
@@ -83,6 +83,8 @@ Tags:
   - `tapeout_check.py` on the run reports every criterion.
 
   Record the figures in `docs/tapeout.md`.
+- [x] 7.3 **[edit]** Limit `pnr.yml`'s tag trigger to `tapeout-*`, so that a tag such as `thesis-final` no longer starts a P&R run of its commit. Update `ci-pipeline` "P&R lane runs weekly, on demand, and on tags" to match. Verify with `actionlint` and `openspec validate --strict`.
+  *Done 2026-12-23 (user decision).* Added after pushing `thesis-final` started run `51325703961`. `actionlint` reports nothing new. A `tapeout-<n>` release push still runs P&R on the candidate's commit, which reruns it from the tag (`docs/tapeout.md`).
 
 ## 8. Project-level documentation
 
