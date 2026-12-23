@@ -27,7 +27,9 @@ ADR-0003 put two SHA-3 arms in the SoC:
 The thesis is complete. Its last open question, whether one round per cycle
 moves the critical path out of the SHA-3 blocks, was answered on
 2026-12-23 by run `51096248599` (ADR-0005, "Measured Outcome"). The results
-stand at commit `34b8f12`, tagged `thesis-final`.
+are tagged `thesis-final` at commit `ee43c26`: both arms at R = 6 with the public IO ring,
+the design point of reference run `48740858196` and of every frozen report.
+The later R = 1 change is recorded in ADR-0005.
 
 Several pieces of the repository existed only for that comparison:
 
@@ -110,7 +112,7 @@ Keccak coprocessor, at R = 1, and nothing else added.**
 
 ## Implementation Notes
 
-- **IMP-001**: The tag `thesis-final` is created on `34b8f12` before the
+- **IMP-001**: The tag `thesis-final` is on `ee43c26`, created before the
   removal lands.
 - **IMP-002**: `sha3-evaluation` and `keccak-mmio-accelerator` are retired by
   REMOVED deltas. Their directories are deleted when the change is archived,
