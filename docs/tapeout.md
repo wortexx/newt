@@ -80,11 +80,14 @@ The open work towards a candidate. `docs/infra-plan.md` Phase 20 tracks it.
    - The Hyperbus delay lines' assigned delays exist only for `tt` and `ff`.
      At `slow` they come from the delay line's `max.lib`, which is a nominal
      25 °C / 1.2 V guess.
-8. **Extraction rules.** `src/rcx/IHP_rcx_patterns.rules` comes from
-   OpenROAD-flow-scripts (2023-12), and its fit to the pinned PDK's metal stack
-   is unchecked. Compare the first `final` report's WNS with that run's
-   `grt` WNS. The platform file carries no explicit licence
-   (`target/ihp13/openroad/src/rcx/README.md`).
+8. **Extraction rules.** The OpenRCX rules come from OpenROAD-flow-scripts
+   (2023-12), and their fit to the pinned PDK's metal stack is unchecked.
+   Compare the first `final` report's WNS with that run's `grt` WNS. The file
+   is fetched at a pinned commit with its SHA-256 (`make rcx-rules`, in
+   `target/ihp13/openroad/openroad.mk`), not committed, because ORFS's
+   `ihp-sg13g2` platform has no licence file of its own. croc ships with
+   extraction commented out and reports from `estimate_parasitics
+   -global_routing`.
 
 ## Recording a candidate
 

@@ -25,6 +25,7 @@ target/ihp13/backend-run/
 target/ihp13/*/out/
 target/ihp13/openroad/save/
 target/ihp13/openroad/reports/
+target/ihp13/openroad/rcx/
 
 # target/verilator
 target/verilator/build/

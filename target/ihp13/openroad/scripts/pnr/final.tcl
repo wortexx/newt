@@ -52,6 +52,10 @@ set err [catch {
     write_def out/${proj_name}.final.def
 } errMsg]
 
+# Post-route timing runs last, after the DEF and the final checkpoint:
+# extract_parasitics removes metal patches (e.g. for minimum area) from the
+# database, as croc's 05_finishing.tcl warns, so nothing may be written from
+# the design after it.
 if { !$err } {
     # pnr_load reads only basilisk.sdc; clocks are propagated from CTS on,
     # as cts.tcl does, so the report sees the built clock tree.

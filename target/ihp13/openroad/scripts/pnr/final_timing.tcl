@@ -29,7 +29,8 @@ proc pnr_final_timing_corner_summary {scene_name min_max} {
 
 proc pnr_final_timing {} {
     global openroad_dir report_dir proj_name
-    set rules ${openroad_dir}/src/rcx/IHP_rcx_patterns.rules
+    # Fetched by `make rcx-rules` (run-pnr runs it), not committed.
+    set rules ${openroad_dir}/rcx/IHP_rcx_patterns.rules
     set rpt ${report_dir}/${proj_name}.final.timing.rpt
     if { ![file exists $rules] } {
         return "not-computed rules-missing:$rules"

@@ -79,7 +79,7 @@ For the functional criterion, it reads the commit from the run's inputs and quer
   - per path group, `report_checks -scenes` with the worst slack and full path. This OpenSTA has no per-group TNS command.
 
   It also writes a `final-timing` status row. The stage budget rises from 1 h to 4 h for the extraction.
-- The rules file is vendored from OpenROAD-flow-scripts' `ihp-sg13g2` platform at a pinned commit, with its licence header. When it is missing or extraction fails, `final` still writes the DEF, and the status row says `not computed`.
+- The rules file comes from OpenROAD-flow-scripts' `ihp-sg13g2` platform at a pinned commit. It is fetched by `make rcx-rules` (run by `run-pnr`) and checked by SHA-256, not committed: that platform directory has no licence file of its own, so the repository does not redistribute it. This follows croc's PDK manifest pattern (pinned source, revision and digest per file); croc itself leaves extraction commented out. Extraction runs after the DEF and the final checkpoint, because `extract_parasitics` removes metal patches from the database, as croc's `05_finishing.tcl` warns. When it is missing or extraction fails, `final` still writes the DEF, and the status row says `not computed`.
 
 *Alternative:* `estimate_parasitics -global_routing` after `drt`. Rejected: it is an estimate, which is what this criterion exists to rule out.
 
@@ -118,4 +118,4 @@ Rollback: revert the PR. The tag keeps the thesis state either way.
 
 ## Open Questions
 
-- Which OpenRCX rules file and ORFS commit to vendor (D4). Settled when task 5.2 inspects the ORFS platform. It does not change the spec.
+- *Settled by task 5.2:* ORFS `7747f88f70da`, fetched and digest-checked rather than vendored (D4).
