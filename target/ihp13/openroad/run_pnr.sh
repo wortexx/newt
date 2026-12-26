@@ -58,8 +58,8 @@
 #   PNR_GPL_DENSITY        Passed through to gpl.tcl: the global-placement
 #                           starting target density for both passes. Empty or
 #                           unset: pnr_gpl_density's default in
-#                           scripts/pnr/common.tcl (0.50; 0.65 before
-#                           adopt-drc-clean-defaults-and-requote).
+#                           scripts/pnr/common.tcl (0.65; 0.50 while the
+#                           default die scale was 1.25).
 #   PNR_GPL_KEEP_RESIZE    Passed through to gpl.tcl: pass 2's
 #                           -keep_resize_below_overflow. Empty or unset:
 #                           pnr_gpl_keep_resize's default in common.tcl (0,
@@ -68,10 +68,8 @@
 #   PNR_DIE_SCALE          Passed through to the floorplan: the core's width
 #                           and height relative to the taped-out die. Empty or
 #                           unset: pnr_die_scale's default in common.tcl
-#                           (1.25); 1.10 (a 6777 x 5950 um die) was the
-#                           default before adopt-drc-clean-defaults-and-
-#                           requote; 1.0 is the taped-out 6230 x 5478 um
-#                           die.
+#                           (1.02, a 6219 x 5452 um die, inside the taped-out
+#                           6230 x 5478 um outline; 1.25 before it).
 #   PNR_MACRO_MARGIN_MAX   Passed through to the floorplan: the widest gap
 #                           between a macro and the core edge, in microns,
 #                           that is blocked for placement. Empty or unset:
@@ -79,6 +77,11 @@
 #                           covering every margin of the current floorplan);
 #                           0 turns the blocking off. Changing it invalidates
 #                           every checkpoint from floorplan on.
+#   PNR_DPL_REPAIR_MARGIN  Passed through to dpl: the slew and capacitance
+#                           margin, in percent, of its repair_design before
+#                           legalization, or "off" to skip that repair. Empty
+#                           or unset: pnr_dpl_repair_margin's default in
+#                           common.tcl (20).
 #   PNR_DPL_LEGALIZER      Passed through to every detailed_placement call
 #                           (dpl, cts, grt_repair): `diamond` or
 #                           `negotiation`. Empty or unset: pnr_dpl_legalizer's

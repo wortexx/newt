@@ -41,7 +41,7 @@ on:
         required: false
         default: ''
       gpl_density:
-        description: 'Global-placement starting target density for both gpl passes (empty = the default in scripts/pnr/common.tcl, 0.50; 0.65 = the earlier default)'
+        description: 'Global-placement starting target density for both gpl passes (empty = the default in scripts/pnr/common.tcl, 0.65; 0.50 = the default on the 1.25 die)'
         required: false
         default: ''
       gpl_keep_resize:
@@ -49,7 +49,7 @@ on:
         required: false
         default: ''
       die_scale:
-        description: 'Core width/height scale relative to the taped-out die (empty = the default in scripts/pnr/common.tcl, 1.25; 1.10 = the earlier default; 1.0 = the taped-out 6230 x 5478 um die)'
+        description: 'Core width/height scale relative to the taped-out die (empty = the default in scripts/pnr/common.tcl, 1.02 = a 6219 x 5452 um die, inside the taped-out 6230 x 5478 um; 1.25 = the earlier, enlarged default; 1.0 = the taped-out core)'
         required: false
         default: ''
       dpl_legalizer:
@@ -710,8 +710,8 @@ jobs:
         #
         # PNR_GPL_DENSITY / PNR_GPL_KEEP_RESIZE / PNR_DIE_SCALE: the
         # gpl_density, gpl_keep_resize and die_scale dispatch inputs, empty by
-        # default (the scripts then use common.tcl's values: density 0.50, die
-        # 1.25 since adopt-drc-clean-defaults-and-requote D1), so trying another
+        # default (the scripts then use common.tcl's values: density 0.65, die
+        # 1.02 since 2026-12-25; 0.50 and 1.25 before), so trying another
         # value costs a dispatch, not a commit (raise-gpl-density-target D1, D5).
         # A resume_from_run of a run made before that change mixes settings
         # unless the dispatch sets its old values (1.10, 0.65, Metal2 0.30,

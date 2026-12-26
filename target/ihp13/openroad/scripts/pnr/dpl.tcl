@@ -2,7 +2,7 @@
 # Solderpad Hardware License, Version 0.51, see LICENSE for details.
 # SPDX-License-Identifier: SHL-0.51
 #
-# Stage 4/10: dpl - detailed placement + mirror optimization, adapted from
+# Stage 4/10: dpl - design repair, detailed placement + mirror optimization, adapted from
 # ../chip.tcl's "DETAILED PLACEMENT" section
 # (openspec/changes/ci-pnr-lane/design.md D1).
 #
@@ -18,6 +18,22 @@ set err [catch {
     pnr_set_pad_dont_touch
     set clock_nets [pnr_set_clock_dont_touch]
     pnr_set_dont_use
+
+    # The checkpoint does not carry the wire RC, and repair_design and the
+    # stage's timing report both need it.
+    set_wire_rc -clock -layer Metal4
+    set_wire_rc -signal -layer Metal4
+
+    # Overloaded gates on the final placement (pnr_dpl_repair_margin in
+    # common.tcl). Before legalization, which then places the new buffers.
+    if { $pnr_dpl_repair_margin ne "off" } {
+        utl::report "Repair design, margin $pnr_dpl_repair_margin %"
+        estimate_parasitics -placement
+        repair_design -verbose -slew_margin $pnr_dpl_repair_margin \
+                      -cap_margin $pnr_dpl_repair_margin
+    } else {
+        utl::report "Repair design: skipped"
+    }
 
     set DPL_ARGS {}
 

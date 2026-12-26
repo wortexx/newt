@@ -37,7 +37,9 @@ set threads 32
 # It is only the starting point: routability mode inflates it and
 # timing-driven mode resizes it during placement. 0.65 is the upstream value;
 # 0.72 was tried and made legalization worse (run 37037836332,
-# docs/infra-plan.md Phase 11). Default 0.50: together with die scale 1.25,
+# docs/infra-plan.md Phase 11). Default 0.65 again, with die scale 1.02:
+# 0.50 is below the ~56 % utilization there. On the enlarged die, 0.50 with
+# scale 1.25 was the default (2026-10-26 to 2026-12-25):
 # probe P2 (run 38931700180) halved detailed routing's iteration-0
 # violations against 1.10 / 0.65 and cut grt overflow from 74,776 to 354,
 # and the chain it started (runs 39696194006, 39906592139) routed to 8
@@ -47,28 +49,35 @@ set threads 32
 if { [info exists ::env(PNR_GPL_DENSITY)] && $::env(PNR_GPL_DENSITY) ne "" } {
     set pnr_gpl_density $::env(PNR_GPL_DENSITY)
 } else {
-    set pnr_gpl_density 0.50
+    set pnr_gpl_density 0.65
 }
 
 # Die scale for the floorplan (floorplan_ring_*way.tcl): the core's width and
 # height relative to the taped-out Basilisk die (6230 x 5478 um), pad and
-# power-ring margins unchanged. Default 1.25 (core 40.29 M um^2). On the
-# taped-out die (1.0) the SoC with both SHA-3 arms reaches 71.3 %
-# utilization after CTS, and the diamond legalizer leaves cells unplaced
+# power-ring margins unchanged. Default 1.02: a 6219 x 5452 um die, the
+# largest round scale inside the taped-out outline. The sg13g2_io ring is
+# 60 um shallower per side than the original one, so 1.0 gives only
+# 6110 x 5358 um. The user's call on 2026-12-25, after the MMIO arm's removal;
+# run 51686152048 legalizes there (61.8 % after cts) but ends grt with an
+# overflow of 363,919, so it is not expected to route.
+#
+# History, all with both SHA-3 arms: on the taped-out core (1.0) the SoC
+# reaches 71.3 % utilization after CTS, and the diamond legalizer leaves cells unplaced
 # there even with a 1000 um window (run 38087884024). At 1.10, the user's
 # call on 2026-10-12 (use-diamond-legalizer design D7), dpl and cts legalize
 # at 56-59 % utilization (run 38094932339), but the layout does not route
 # (715,558 violations after iteration 5, run 38473439796). At 1.25 with
 # gpl density 0.50 it is 45 % after cts (probe P2, run 38931700180), and
-# that chain routed to 8 violations (run 39906592139;
-# openspec/changes/adopt-drc-clean-defaults-and-requote design D1). P&R
-# figures are then for the enlarged floorplan, not the taped-out chip, and a
+# that chain routed to 8 violations (run 39906592139), so 1.25 (core
+# 40.29 M um^2) was the default until 2026-12-25
+# (openspec/changes/adopt-drc-clean-defaults-and-requote design D1). P&R
+# figures from those runs are for the enlarged floorplan, and a
 # reference run needs the same setting before any comparison. PNR_DIE_SCALE
-# overrides it; 1.0 is the taped-out die (docs/infra-plan.md Phase 11).
+# overrides it; 1.0 is the taped-out core (docs/infra-plan.md Phase 11).
 if { [info exists ::env(PNR_DIE_SCALE)] && $::env(PNR_DIE_SCALE) ne "" } {
     set pnr_die_scale $::env(PNR_DIE_SCALE)
 } else {
-    set pnr_die_scale 1.25
+    set pnr_die_scale 1.02
 }
 
 # Overflow below which gpl's timing-driven iterations keep their
@@ -147,6 +156,27 @@ if { [info exists ::env(PNR_BRIDGE_GUIDES)] && $::env(PNR_BRIDGE_GUIDES) ne "" }
 }
 if { $pnr_bridge_guides ni {0 1} } {
     error "PNR_BRIDGE_GUIDES='$pnr_bridge_guides' is not 0 or 1"
+}
+
+# Margin, in percent, of dpl.tcl's repair_design (-slew_margin and
+# -cap_margin), which buffers or resizes overloaded gates on the final global
+# placement, before legalization. gpl's own repair_design runs between its
+# two passes; pass 2 then moves the cells, and its timing-driven repairs are
+# virtual (pnr_gpl_keep_resize), so without this one run 51686152048 left
+# dpl 622 max-capacitance violations, and grt 1,751. Default 20, measured on
+# that run's gpl2 checkpoint: against 0 it inserts 1,862 buffers instead of
+# 897 (+0.12 % area) and gains 0.6 ns WNS after legalization, where 0 gains
+# nothing. It also leaves room for routing detours. PNR_DPL_REPAIR_MARGIN
+# overrides it; "off" skips the repair.
+if { [info exists ::env(PNR_DPL_REPAIR_MARGIN)] && [string trim $::env(PNR_DPL_REPAIR_MARGIN)] ne "" } {
+    set pnr_dpl_repair_margin [string trim $::env(PNR_DPL_REPAIR_MARGIN)]
+} else {
+    set pnr_dpl_repair_margin 20
+}
+if { $pnr_dpl_repair_margin ne "off" &&
+     (![string is integer -strict $pnr_dpl_repair_margin] ||
+      $pnr_dpl_repair_margin < 0 || $pnr_dpl_repair_margin >= 100) } {
+    error "PNR_DPL_REPAIR_MARGIN='$pnr_dpl_repair_margin' is not a margin: use an integer from 0 to 99, or off"
 }
 
 # Free sites kept on each side of every standard cell, from global placement
