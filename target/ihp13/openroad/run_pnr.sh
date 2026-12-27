@@ -77,6 +77,13 @@
 #                           covering every margin of the current floorplan);
 #                           0 turns the blocking off. Changing it invalidates
 #                           every checkpoint from floorplan on.
+#   PNR_MACRO_CHANNEL_MAX  Passed through to the floorplan and dpl's report:
+#                           the widest channel between two facing macros, in
+#                           microns, that is blocked for placement. Empty or
+#                           unset: pnr_macro_channel_max's default in
+#                           common.tcl (40); 0 turns the blocking off.
+#                           Changing it invalidates every checkpoint from
+#                           floorplan on.
 #   PNR_DPL_REPAIR_MARGIN  Passed through to dpl: the slew and capacitance
 #                           margin, in percent, of its repair_design before
 #                           legalization, or "off" to skip that repair. Empty
@@ -348,13 +355,17 @@ report_placement_state() {
         legality="dpl failed before its legality check (${detail})"
     fi
     # Cells walled in by macros (pnr_report_macro_margins in dpl.tcl;
-    # keep-cells-out-of-macro-margins design D3). The margins should be empty.
-    local margins channels margin_cells
+    # keep-cells-out-of-macro-margins design D3). Both should be empty.
+    local margins channels margin_cells channel_cells
     margins="$(sed -n 's/.*Macro margins: *//p' "$dpl" 2>/dev/null | head -1)"
     channels="$(sed -n 's/.*Macro channels: *//p' "$dpl" 2>/dev/null | head -1)"
     margin_cells="${margins%% cells*}"
     if [[ "$margin_cells" =~ ^[0-9]+$ ]] && [ "$margin_cells" -gt 0 ]; then
         echo "::warning::Cells placed in macro margins: ${margins}; macros wall them in, so their nets cross the macro or leave the core. See docs/infra-plan.md Phase 11 (PNR_MACRO_MARGIN_MAX)."
+    fi
+    channel_cells="${channels%% cells*}"
+    if [[ "$channel_cells" =~ ^[0-9]+$ ]] && [ "$channel_cells" -gt 0 ]; then
+        echo "::warning::Cells placed in channels between macros: ${channels}; their nets cross the SRAMs on Metal5 (PNR_MACRO_CHANNEL_MAX)."
     fi
     local macro_fields="macro margins: ${margins:-not reported}, macro channels: ${channels:-not reported}"
     if [ ! -f "$gpl" ]; then

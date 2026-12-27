@@ -139,6 +139,78 @@ proc block_macro_core_margins {max_gap} {
   return $count
 }
 
+# Channel boxes between facing macros, in dbu: one {x0 y0 x1 y1} for every pair
+# of macros (each {x0 y0 x1 y1}) that face each other across a gap of at most
+# max_gap, over the length both share. A box that ends within margin_gap of a
+# core edge is extended to that edge: the margin blockages only run along the
+# macros, so the pocket between a channel's end and the core edge would stay
+# open and walled in. Shared with pnr_report_macro_margins, so the report
+# counts what is blocked.
+proc macro_channel_boxes {macros max_gap cx0 cy0 cx1 cy1 margin_gap} {
+  set boxes {}
+  foreach a $macros {
+    lassign $a ax0 ay0 ax1 ay1
+    foreach b $macros {
+      lassign $b bx0 by0 bx1 by1
+      # b to the right of a, sharing some height
+      set gap [expr {$bx0 - $ax1}]
+      set lo  [expr {max($ay0, $by0)}]
+      set hi  [expr {min($ay1, $by1)}]
+      if { $gap > 0 && $gap <= $max_gap && $lo < $hi } {
+        if { $lo - $cy0 <= $margin_gap } { set lo $cy0 }
+        if { $cy1 - $hi <= $margin_gap } { set hi $cy1 }
+        lappend boxes [list $ax1 $lo $bx0 $hi]
+      }
+      # b above a, sharing some width
+      set gap [expr {$by0 - $ay1}]
+      set lo  [expr {max($ax0, $bx0)}]
+      set hi  [expr {min($ax1, $bx1)}]
+      if { $gap > 0 && $gap <= $max_gap && $lo < $hi } {
+        if { $lo - $cx0 <= $margin_gap } { set lo $cx0 }
+        if { $cx1 - $hi <= $margin_gap } { set hi $cx1 }
+        lappend boxes [list $lo $ay1 $hi $by0]
+      }
+    }
+  }
+  return $boxes
+}
+
+# Block placement in the channels between facing macros, up to max_gap microns
+# wide. The nets of a cell between two stacked SRAMs have to cross an SRAM,
+# which obstructs Metal1-Metal4, so they all compete for its Metal5: at die
+# scale 1.15 (run 52034618586) 65 % of the grt overflow sat over the upper
+# row of the bottom-left cache SRAMs. The blockages are hard, because
+# legalization ignores soft ones and cts then puts clock buffers there (377 in
+# the two channels under that hotspot, run 52000204493). Call it after the
+# last macro is placed. max_gap 0 turns it off.
+proc block_macro_channels {max_gap margin_gap} {
+  if { $max_gap <= 0 } {
+    puts "Macro channel blocking: off"
+    return 0
+  }
+  set block  [ord::get_db_block]
+  set core   [$block getCoreArea]
+  set macros {}
+  foreach inst [$block getInsts] {
+    if { [[$inst getMaster] getType] ne "BLOCK" } { continue }
+    set bbox [$inst getBBox]
+    lappend macros [list [$bbox xMin] [$bbox yMin] [$bbox xMax] [$bbox yMax]]
+  }
+  set count 0
+  foreach box [macro_channel_boxes $macros [ord::microns_to_dbu $max_gap] \
+                 [$core xMin] [$core yMin] [$core xMax] [$core yMax] \
+                 [ord::microns_to_dbu $margin_gap]] {
+    odb::dbBlockage_create $block {*}$box
+    incr count
+    lassign $box x0 y0 x1 y1
+    puts [format "Macro channel blocked: (%.2f, %.2f) - (%.2f, %.2f) um" \
+            [ord::dbu_to_microns $x0] [ord::dbu_to_microns $y0] \
+            [ord::dbu_to_microns $x1] [ord::dbu_to_microns $y1]]
+  }
+  puts "Macro channel blocking: $count blockages (gap <= $max_gap um)"
+  return $count
+}
+
 # Site grid of the standard-cell rows, in dbu: {origin site_width}, with the
 # origin reduced modulo the site width. Every row and row segment shares it
 # (cut_rows splits rows at site boundaries).

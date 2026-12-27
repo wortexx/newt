@@ -317,19 +317,21 @@ if { ![string is double -strict $pnr_macro_margin_max] || $pnr_macro_margin_max 
     error "PNR_MACRO_MARGIN_MAX='$pnr_macro_margin_max' is not a width: use a non-negative number (microns)"
 }
 
-# Widest channel between two facing macros that dpl's report counts cells in
-# (pnr_report_macro_margins below), in microns. Report only: channels keep
-# their rows. 40 catches the 30 um channels between the stacked cache-data
-# SRAMs, where the lower macro's pins face the channel (5,976 channel
-# cells in run 38094932339). PNR_MACRO_CHANNEL_MAX overrides it
-# (keep-cells-out-of-macro-margins design D3).
+# Widest channel between two facing macros that the floorplan blocks for
+# placement, in microns (block_macro_channels in floorplan_util.tcl), and that
+# dpl's report counts cells in (pnr_report_macro_margins below). 40 catches the
+# 30 um channels between the stacked cache-data SRAMs, where the lower macro's
+# pins face the channel, and the 15 um ones between the rotated SRAMs. Until
+# 2026-12-28 the channels kept their rows and were only counted (4,926 cells at
+# die scale 1.15, run 52000204493). 0 turns the blocking off; the report then
+# counts at the default width. PNR_MACRO_CHANNEL_MAX overrides it.
 if { [info exists ::env(PNR_MACRO_CHANNEL_MAX)] && [string trim $::env(PNR_MACRO_CHANNEL_MAX)] ne "" } {
     set pnr_macro_channel_max [string trim $::env(PNR_MACRO_CHANNEL_MAX)]
 } else {
     set pnr_macro_channel_max 40
 }
-if { ![string is double -strict $pnr_macro_channel_max] || $pnr_macro_channel_max <= 0 } {
-    error "PNR_MACRO_CHANNEL_MAX='$pnr_macro_channel_max' is not a width: use a positive number (microns)"
+if { ![string is double -strict $pnr_macro_channel_max] || $pnr_macro_channel_max < 0 } {
+    error "PNR_MACRO_CHANNEL_MAX='$pnr_macro_channel_max' is not a width: use a non-negative number (microns)"
 }
 
 # CTS builds (stabilize-cts-tree-depth design D2, D3). cts.tcl builds the
@@ -1022,7 +1024,8 @@ proc pnr_cts_choose_build {trees} {
 # Margins are the gaps between a BLOCK instance and the core edge, with the
 # same geometry block_macro_core_margins (../floorplan_util.tcl) blocks; with
 # the blocking off they are still counted, at the default width. Channels are
-# the gaps between two facing macros, over the length both sides share. A
+# the gaps between two facing macros, over the length both sides share, with
+# the geometry block_macro_channels blocks. A
 # cell counts where its centre lies. Boxes are bucketed into 100 um tiles, so
 # the walk over all instances is one dict lookup per cell. Report only: the
 # caller must not let it fail the stage.
@@ -1030,12 +1033,13 @@ proc pnr_cts_choose_build {trees} {
 proc pnr_report_macro_margins {} {
     global pnr_macro_margin_max pnr_macro_channel_max
     set margin_w [expr {$pnr_macro_margin_max > 0 ? $pnr_macro_margin_max : 20}]
+    set channel_w [expr {$pnr_macro_channel_max > 0 ? $pnr_macro_channel_max : 40}]
     set block [ord::get_db_block]
     set core  [$block getCoreArea]
     set cx0 [$core xMin]; set cy0 [$core yMin]
     set cx1 [$core xMax]; set cy1 [$core yMax]
     set mw [ord::microns_to_dbu $margin_w]
-    set chw [ord::microns_to_dbu $pnr_macro_channel_max]
+    set chw [ord::microns_to_dbu $channel_w]
 
     set macros {}
     foreach inst [$block getInsts] {
@@ -1055,23 +1059,8 @@ proc pnr_report_macro_margins {} {
             lappend boxes [list margin {*}$box]
         }
     }
-    foreach a $macros {
-        lassign $a ax0 ay0 ax1 ay1
-        foreach b $macros {
-            lassign $b bx0 by0 bx1 by1
-            # b to the right of a, sharing some height
-            set gap [expr {$bx0 - $ax1}]
-            set lo [expr {max($ay0, $by0)}]; set hi [expr {min($ay1, $by1)}]
-            if { $gap > 0 && $gap <= $chw && $lo < $hi } {
-                lappend boxes [list channel $ax1 $lo $bx0 $hi]
-            }
-            # b above a, sharing some width
-            set gap [expr {$by0 - $ay1}]
-            set lo [expr {max($ax0, $bx0)}]; set hi [expr {min($ax1, $bx1)}]
-            if { $gap > 0 && $gap <= $chw && $lo < $hi } {
-                lappend boxes [list channel $lo $ay1 $hi $by0]
-            }
-        }
+    foreach box [macro_channel_boxes $macros $chw $cx0 $cy0 $cx1 $cy1 $mw] {
+        lappend boxes [list channel {*}$box]
     }
 
     set tile [ord::microns_to_dbu 100]
@@ -1102,7 +1091,7 @@ proc pnr_report_macro_margins {} {
         }
     }
     utl::report "Macro margins: [dict get $counts margin] cells (gap <= $margin_w um)"
-    utl::report "Macro channels: [dict get $counts channel] cells (gap <= $pnr_macro_channel_max um)"
+    utl::report "Macro channels: [dict get $counts channel] cells (gap <= $channel_w um)"
     return $counts
 }
 

@@ -490,9 +490,10 @@ if { ![info exists ::env(HYPER_CONF)] || $::env(HYPER_CONF) ne "NO_HYPERBUS"} {
 
 
 ##########################################################################
-# Keep standard cells out of the macro-to-core margins
+# Keep standard cells out of the macro-to-core margins and macro channels
 ##########################################################################
 # Last step, so every macro (the delay lines included) is placed. See
-# block_macro_core_margins in floorplan_util.tcl and pnr_macro_margin_max in
-# pnr/common.tcl.
+# block_macro_core_margins and block_macro_channels in floorplan_util.tcl, and
+# pnr_macro_margin_max and pnr_macro_channel_max in pnr/common.tcl.
 block_macro_core_margins $pnr_macro_margin_max
+block_macro_channels $pnr_macro_channel_max $pnr_macro_margin_max
